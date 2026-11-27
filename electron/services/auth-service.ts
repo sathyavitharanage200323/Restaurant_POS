@@ -1,0 +1,333 @@
+import crypto from 'node:crypto'
+
+import { recordAudit } from './audit-service'
+import { sqliteAdapter } from './database-adapter'
+import { AppError } from './error-handling'
+import {
+  getPermissionsForUser,
+  getRolesForUser,
+  requirePermission as requireContextPermission,
+  ROLE_KEYS,
+  type ActorContext,
+  type PermissionContext,
+  type RoleKey,
+} from './rbac-service'
+
+const SESSION_DURATION_HOURS = 8
+const KEY_LENGTH = 64
+
+interface UserRow {
+  id: number
+  username: string
+  full_name: string
+  password_hash: string
+  password_salt: string
+  is_active: number
+}
+
+interface SessionRow {
+  token_hash: string
+  user_id: number
+  expires_at: string
+  revoked_at: string | null
+}
+
+export interface AuthIdentity extends PermissionContext {
+  userId: number
+  username: string
+  fullName: string
+}
+
+export interface PublicUser {
+  id: number
+  username: string
+  fullName: string
+  isActive: boolean
+}
+
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex')
+}
+
+function validateCredentials(username: unknown, password: unknown): { username: string; password: string } {
+  if (
+    typeof username !== 'string' ||
+    typeof password !== 'string' ||
+    username.trim().length < 3 ||
+    password.length < 8
+  ) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'Username must be at least 3 characters and password at least 8 characters.',
+    )
+  }
+  return { username: username.trim(), password }
+}
+
+export function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
+  const useSalt = salt ?? crypto.randomBytes(16).toString('hex')
+  const derived = crypto.scryptSync(password, useSalt, KEY_LENGTH).toString('hex')
+  return { hash: derived, salt: useSalt }
+}
+
+export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
+  const actual = Buffer.from(hashPassword(password, salt).hash, 'hex')
+  const expected = Buffer.from(expectedHash, 'hex')
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+}
+
+function identityFor(user: UserRow): AuthIdentity {
+  return {
+    userId: user.id,
+    username: user.username,
+    fullName: user.full_name,
+    roles: getRolesForUser(user.id),
+    permissions: getPermissionsForUser(user.id),
+  }
+}
+
+export function setupOwner(input: {
+  username: unknown
+  fullName: unknown
+  password: unknown
+}): AuthIdentity {
+  const { username, password } = validateCredentials(input.username, input.password)
+  if (typeof input.fullName !== 'string' || input.fullName.trim().length === 0) {
+    throw new AppError('VALIDATION_ERROR', 'Full name is required.')
+  }
+  const fullName = input.fullName.trim()
+
+  const result = sqliteAdapter.transaction(() => {
+    const count = sqliteAdapter.queryOne<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM users',
+    )!.count
+    if (count > 0) {
+      throw new AppError('SETUP_CLOSED', 'The owner account has already been created.')
+    }
+    const ownerRole = sqliteAdapter.queryOne<{ id: number }>(
+      'SELECT id FROM roles WHERE key = ?',
+      ['owner'],
+    )
+    if (!ownerRole) {
+      throw new AppError('VALIDATION_ERROR', 'The owner role is not available.')
+    }
+    const { hash, salt } = hashPassword(password)
+    const created = sqliteAdapter.execute(
+      `INSERT INTO users (username, full_name, password_hash, password_salt, is_active)
+       VALUES (?, ?, ?, ?, 1)`,
+      [username, fullName, hash, salt],
+    )
+    sqliteAdapter.execute('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [
+      created.lastInsertRowid,
+      ownerRole.id,
+    ])
+    return created.lastInsertRowid
+  })
+
+  const owner = sqliteAdapter.queryOne<UserRow>('SELECT * FROM users WHERE id = ?', [result])!
+  recordAudit({
+    userId: owner.id,
+    action: 'owner.setup',
+    module: 'auth',
+    recordRef: `user:${owner.id}`,
+    after: { username: owner.username },
+  })
+  return identityFor(owner)
+}
+
+export function login(username: unknown, password: unknown): {
+  token: string
+  identity: AuthIdentity
+} {
+  const credentials = validateCredentials(username, password)
+  const user = sqliteAdapter.queryOne<UserRow>(
+    'SELECT * FROM users WHERE username = ? AND is_active = 1',
+    [credentials.username],
+  )
+
+  if (!user || !verifyPassword(credentials.password, user.password_salt, user.password_hash)) {
+    recordAudit({
+      userId: user?.id ?? null,
+      action: 'login.failed',
+      module: 'auth',
+      recordRef: user ? `user:${user.id}` : null,
+      after: { username: credentials.username },
+    })
+    throw new AppError('UNAUTHORIZED', 'Invalid username or password.')
+  }
+
+  const token = crypto.randomBytes(32).toString('hex')
+  const expiresAt = new Date(Date.now() + SESSION_DURATION_HOURS * 60 * 60 * 1000).toISOString()
+  sqliteAdapter.execute(
+    `INSERT INTO user_sessions (user_id, token_hash, expires_at)
+     VALUES (?, ?, ?)`,
+    [user.id, hashToken(token), expiresAt],
+  )
+  recordAudit({
+    userId: user.id,
+    action: 'login.success',
+    module: 'auth',
+    recordRef: `user:${user.id}`,
+  })
+  return { token, identity: identityFor(user) }
+}
+
+export function validateSession(token: unknown): AuthIdentity {
+  if (typeof token !== 'string' || token.length === 0) {
+    throw new AppError('UNAUTHORIZED', 'Please sign in to continue.')
+  }
+  const session = sqliteAdapter.queryOne<SessionRow>(
+    'SELECT token_hash, user_id, expires_at, revoked_at FROM user_sessions WHERE token_hash = ?',
+    [hashToken(token)],
+  )
+  if (!session || session.revoked_at !== null || session.expires_at <= new Date().toISOString()) {
+    throw new AppError('SESSION_EXPIRED', 'Your session has expired. Please sign in again.')
+  }
+  const user = sqliteAdapter.queryOne<UserRow>(
+    'SELECT * FROM users WHERE id = ? AND is_active = 1',
+    [session.user_id],
+  )
+  if (!user) {
+    throw new AppError('UNAUTHORIZED', 'This user is no longer active.')
+  }
+  return identityFor(user)
+}
+
+export function logout(token: unknown): void {
+  if (typeof token !== 'string') {
+    return
+  }
+  let userId: number | null = null
+  try {
+    const identity = validateSession(token)
+    userId = identity.userId
+  } catch {
+    // An expired token can still be safely marked as revoked.
+  }
+  sqliteAdapter.execute(
+    `UPDATE user_sessions SET revoked_at = datetime('now')
+      WHERE token_hash = ? AND revoked_at IS NULL`,
+    [hashToken(token)],
+  )
+  recordAudit({ userId, action: 'logout', module: 'auth' })
+}
+
+export function requirePermission(token: unknown, permission: string): AuthIdentity {
+  const identity = validateSession(token)
+  requireContextPermission(identity, permission)
+  return identity
+}
+
+export function listUsers(): PublicUser[] {
+  return sqliteAdapter
+    .query<UserRow>('SELECT * FROM users ORDER BY id')
+    .map((user) => ({
+      id: user.id,
+      username: user.username,
+      fullName: user.full_name,
+      isActive: user.is_active === 1,
+    }))
+}
+
+export function createUser(
+  input: {
+    username: unknown
+    fullName: unknown
+    password: unknown
+    roleKeys: unknown
+  },
+  actor: ActorContext,
+): PublicUser {
+  requireContextPermission(actor, 'users.manage')
+  const { username, password } = validateCredentials(input.username, input.password)
+  if (typeof input.fullName !== 'string' || input.fullName.trim().length === 0) {
+    throw new AppError('VALIDATION_ERROR', 'Full name is required.')
+  }
+  const fullName = input.fullName.trim()
+
+  if (!Array.isArray(input.roleKeys) || input.roleKeys.length === 0) {
+    throw new AppError('VALIDATION_ERROR', 'At least one role is required.')
+  }
+  const roleKeys = input.roleKeys.map((key) => {
+    if (typeof key !== 'string' || !ROLE_KEYS.includes(key as RoleKey)) {
+      throw new AppError('VALIDATION_ERROR', 'Unknown role in role list.')
+    }
+    return key
+  })
+
+  const newUserId = sqliteAdapter.transaction(() => {
+    const duplicate = sqliteAdapter.queryOne<{ id: number }>(
+      'SELECT id FROM users WHERE username = ?',
+      [username],
+    )
+    if (duplicate) {
+      throw new AppError('VALIDATION_ERROR', 'That username is already in use.')
+    }
+
+    const { hash, salt } = hashPassword(password)
+    const created = sqliteAdapter.execute(
+      `INSERT INTO users (username, full_name, password_hash, password_salt, is_active)
+       VALUES (?, ?, ?, ?, 1)`,
+      [username, fullName, hash, salt],
+    )
+    const userId = created.lastInsertRowid
+    for (const roleKey of roleKeys) {
+      const role = sqliteAdapter.queryOne<{ id: number }>('SELECT id FROM roles WHERE key = ?', [
+        roleKey,
+      ])
+      if (!role) {
+        throw new AppError('VALIDATION_ERROR', 'Role is not available in this database.')
+      }
+      sqliteAdapter.execute('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [
+        userId,
+        role.id,
+      ])
+    }
+    return userId
+  })
+
+  const user = sqliteAdapter.queryOne<UserRow>('SELECT * FROM users WHERE id = ?', [newUserId])!
+  recordAudit({
+    userId: actor.userId,
+    action: 'user.created',
+    module: 'users',
+    recordRef: `user:${user.id}`,
+    after: { username: user.username, fullName: user.full_name, roles: roleKeys },
+  })
+  return {
+    id: user.id,
+    username: user.username,
+    fullName: user.full_name,
+    isActive: user.is_active === 1,
+  }
+}
+
+export function setUserActive(
+  userId: number,
+  isActive: boolean,
+  actor: AuthIdentity,
+): PublicUser {
+  requireContextPermission(actor, 'users.manage')
+  const before = sqliteAdapter.queryOne<UserRow>('SELECT * FROM users WHERE id = ?', [userId])
+  if (!before) {
+    throw new AppError('NOT_FOUND', 'User not found.')
+  }
+  sqliteAdapter.execute(
+    `UPDATE users SET is_active = ?, updated_at = datetime('now') WHERE id = ?`,
+    [isActive ? 1 : 0, userId],
+  )
+  recordAudit({
+    userId: actor.userId,
+    action: isActive ? 'user.activated' : 'user.deactivated',
+    module: 'users',
+    recordRef: `user:${userId}`,
+    before: { isActive: before.is_active === 1 },
+    after: { isActive },
+  })
+  return {
+    id: before.id,
+    username: before.username,
+    fullName: before.full_name,
+    isActive,
+  }
+}

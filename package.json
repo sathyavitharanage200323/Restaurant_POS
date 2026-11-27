@@ -1,0 +1,47 @@
+{
+  "name": "restaurant_pos",
+  "private": true,
+  "version": "1.0.0",
+  "description": "LankaServe RMS is a configurable restaurant management and POS system designed for Sri Lankan restaurants. Built with React, Electron and SQLite, it aims to provide offline-first billing, order management, table management, kitchen order tickets, menu management, cash management and reporting in a modern desktop application.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sathyavitharanage200323/Restaurant_POS.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/sathyavitharanage200323/Restaurant_POS/issues"
+  },
+  "homepage": "https://github.com/sathyavitharanage200323/Restaurant_POS#readme",
+  "scripts": {
+    "dev": "vite",
+    "electron:compile": "tsc -p tsconfig.electron.json && node scripts/prepare-electron.cjs",
+    "electron:dev": "npm run electron:compile && concurrently -k \"npm:dev\" \"wait-on http://localhost:5173 && electron dist-electron/main/index.js\"",
+    "build": "tsc -b && vite build",
+    "electron:build": "npm run build && npm run electron:compile",
+    "test:foundation": "npm run electron:compile && node scripts/run-foundation-test.cjs",
+    "test:ipc": "npm run electron:compile && electron scripts/ipc-smoke.cjs",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^10.0.7",
+    "electron": "^45.5.0",
+    "oxlint": "^1.94.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "wait-on": "^9.5.1"
+  }
+}

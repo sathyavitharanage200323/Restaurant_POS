@@ -1,0 +1,126 @@
+import { recordAudit } from './audit-service'
+import { sqliteAdapter } from './database-adapter'
+import { AppError } from './error-handling'
+
+export const ROLE_KEYS = [
+  'owner',
+  'branch_manager',
+  'cashier',
+  'captain',
+  'waiter',
+  'kitchen_staff',
+  'bartender',
+  'storekeeper',
+  'accountant',
+  'delivery_rider',
+  'system_admin',
+] as const
+
+export const PERMISSION_KEYS = [
+  'app.access',
+  'users.view',
+  'users.manage',
+  'roles.manage',
+  'features.manage',
+  'settings.view',
+  'settings.manage',
+  'audit.view',
+  'backup.create',
+  'backup.restore',
+  'db.test',
+] as const
+
+export type RoleKey = (typeof ROLE_KEYS)[number]
+export type PermissionKey = (typeof PERMISSION_KEYS)[number]
+
+export interface RoleRow {
+  id: number
+  key: string
+  name: string
+}
+
+export interface PermissionRow {
+  id: number
+  key: string
+  description: string | null
+}
+
+export interface PermissionContext {
+  roles: string[]
+  permissions: string[]
+}
+
+/** The signed-in identity passed to main-process services. */
+export interface ActorContext extends PermissionContext {
+  userId: number
+}
+
+export function listRoles(): RoleRow[] {
+  return sqliteAdapter.query<RoleRow>('SELECT id, key, name FROM roles ORDER BY id')
+}
+
+export function listPermissions(): PermissionRow[] {
+  return sqliteAdapter.query<PermissionRow>(
+    'SELECT id, key, description FROM permissions ORDER BY id',
+  )
+}
+
+export function getRolesForUser(userId: number): string[] {
+  return sqliteAdapter
+    .query<{ key: string }>(
+      `SELECT r.key FROM roles r
+         JOIN user_roles ur ON ur.role_id = r.id
+        WHERE ur.user_id = ? ORDER BY r.id`,
+      [userId],
+    )
+    .map((row) => row.key)
+}
+
+export function getPermissionsForUser(userId: number): string[] {
+  return sqliteAdapter
+    .query<{ key: string }>(
+      `SELECT DISTINCT p.key FROM permissions p
+         JOIN role_permissions rp ON rp.permission_id = p.id
+         JOIN user_roles ur ON ur.role_id = rp.role_id
+        WHERE ur.user_id = ? ORDER BY p.key`,
+      [userId],
+    )
+    .map((row) => row.key)
+}
+
+export function hasPermission(context: PermissionContext, permission: string): boolean {
+  return context.permissions.includes(permission)
+}
+
+/** Main-process guard. UI hiding is never used as the only security check. */
+export function requirePermission(context: PermissionContext, permission: string): void {
+  if (!hasPermission(context, permission)) {
+    throw new AppError('FORBIDDEN', `You do not have permission to perform this action: ${permission}`)
+  }
+}
+
+export function assignRoleToUser(userId: number, roleKey: string, actor: ActorContext): void {
+  requirePermission(actor, 'roles.manage')
+  if (!ROLE_KEYS.includes(roleKey as RoleKey)) {
+    throw new AppError('VALIDATION_ERROR', 'Unknown role.')
+  }
+  sqliteAdapter.transaction(() => {
+    const role = sqliteAdapter.queryOne<{ id: number }>('SELECT id FROM roles WHERE key = ?', [
+      roleKey,
+    ])
+    if (!role) {
+      throw new AppError('VALIDATION_ERROR', 'Role is not available in this database.')
+    }
+    sqliteAdapter.execute(
+      'INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)',
+      [userId, role.id],
+    )
+  })
+  recordAudit({
+    userId: actor.userId,
+    action: 'user.role_assigned',
+    module: 'users',
+    recordRef: `user:${userId}`,
+    after: { role: roleKey },
+  })
+}

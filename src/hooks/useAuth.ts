@@ -1,0 +1,65 @@
+import { useCallback, useEffect, useState } from 'react'
+
+import { unwrap } from '../services/ipc'
+import type { AuthIdentity } from '../types/electron-api'
+
+const TOKEN_KEY = 'restaurant_pos_session'
+
+export function useAuth() {
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY))
+  const [identity, setIdentity] = useState<AuthIdentity | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    if (!token) {
+      return () => {
+        active = false
+      }
+    }
+    window.electronAPI.auth
+      .session(token)
+      .then((result) => {
+        if (!active) return
+        if (result.ok) {
+          setIdentity(result.data)
+        } else {
+          localStorage.removeItem(TOKEN_KEY)
+          setToken(null)
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Unable to check session.')
+      })
+    return () => {
+      active = false
+    }
+  }, [token])
+
+  const login = useCallback(async (username: string, password: string) => {
+    setError(null)
+    try {
+      const result = await window.electronAPI.auth.login(username, password)
+      const session = unwrap(result)
+      localStorage.setItem(TOKEN_KEY, session.token)
+      setToken(session.token)
+      setIdentity(session.identity)
+      return session.identity
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Unable to sign in.'
+      setError(message)
+      throw new Error(message)
+    }
+  }, [])
+
+  const logout = useCallback(async () => {
+    if (token) {
+      await window.electronAPI.auth.logout(token).catch(() => undefined)
+    }
+    localStorage.removeItem(TOKEN_KEY)
+    setToken(null)
+    setIdentity(null)
+  }, [token])
+
+  return { token, identity, error, login, logout }
+}

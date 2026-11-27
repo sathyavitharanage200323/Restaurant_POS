@@ -1,0 +1,65 @@
+import { app, BrowserWindow } from 'electron'
+import path from 'node:path'
+
+import { closeDatabase, openDatabase, runMigrations, runSeeds } from '../database/index'
+import { registerIpcHandlers } from '../ipc/index'
+
+const DEV_URL = process.env.ELECTRON_START_URL ?? 'http://localhost:5173'
+const isDev = !app.isPackaged
+
+function initializeDatabase(): void {
+  const dbPath = path.join(app.getPath('userData'), 'restaurant_pos.db')
+  const db = openDatabase(dbPath)
+  runMigrations(db)
+  runSeeds(db)
+}
+
+function createWindow(): void {
+  const mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 700,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+
+  if (isDev) {
+    void mainWindow.loadURL(DEV_URL)
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'))
+  }
+}
+
+app.whenReady().then(() => {
+  try {
+    initializeDatabase()
+  } catch (error) {
+    console.error('Database initialization failed:', error)
+    app.quit()
+    return
+  }
+
+  registerIpcHandlers()
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow()
+    }
+  })
+})
+
+app.on('before-quit', () => {
+  closeDatabase()
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})
