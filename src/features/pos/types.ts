@@ -1,0 +1,60 @@
+export type OrderTypeKey = 'dine-in' | 'takeaway' | 'delivery' | 'express-bar'
+
+export type PaymentMethodKey = 'cash' | 'lanka-qr' | 'card'
+
+export type CategoryKey =
+  | 'all'
+  | 'fried-rice-kottu'
+  | 'rice-curry'
+  | 'breads'
+  | 'custom-item'
+
+export interface Product {
+  id: string
+  code: string
+  name: string
+  description: string
+  price: number
+  image: string
+  badge?: string
+  categories: CategoryKey[]
+  tags: string[]
+  modifiers: string[]
+}
+
+export interface QuickServeItem {
+  id: string
+  name: string
+  price: number
+  image: string
+  shortcut: string
+}
+
+export interface CategoryOption {
+  key: CategoryKey
+  label: string
+}
+
+export interface FilterChip {
+  key: string
+  label: string
+  tag: string
+}
+
+export interface OrderLine {
+  id: string
+  productId: string
+  name: string
+  unitPrice: number
+  quantity: number
+  modifiers: string[]
+  image: string
+}
+
+export interface BillTotals {
+  subtotal: number
+  serviceCharge: number
+  governmentTax: number
+  loyaltyReward: number
+  payable: number
+}

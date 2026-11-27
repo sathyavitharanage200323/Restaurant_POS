@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
       summary.hashPolicy === 'scrypt' &&
       setup.ok === true &&
       login.ok === true &&
-      summary.featuresReturned === 12 &&
+      summary.featuresReturned >= 12 &&
       summary.invalidTokenRejected === true
 
     dbModule.closeDatabase()

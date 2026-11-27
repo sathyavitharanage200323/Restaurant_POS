@@ -1,0 +1,67 @@
+import type { OrderLine } from '../types'
+import { OrderItem } from './OrderItem'
+import { PosIcon } from './PosIcon'
+
+interface CurrentLedgerProps {
+  lines: OrderLine[]
+  itemCount: number
+  onIncrease: (id: string) => void
+  onDecrease: (id: string) => void
+  onRemove: (id: string) => void
+  onClear: () => void
+  onUpdateModifier: (id: string, modifier: string) => void
+}
+
+export function CurrentLedger({
+  lines,
+  itemCount,
+  onIncrease,
+  onDecrease,
+  onRemove,
+  onClear,
+  onUpdateModifier,
+}: CurrentLedgerProps) {
+  return (
+    <section className="ledger-section ledger-lines">
+      <header className="ledger-header">
+        <div>
+          <h2>Current Ledger</h2>
+          <span>{itemCount} items</span>
+        </div>
+        <div className="ledger-header-actions">
+          <span className="kitchen-status">Kitchen · Ready</span>
+          <button
+            type="button"
+            className="clear-button"
+            onClick={onClear}
+            disabled={lines.length === 0}
+            title="Clear current order"
+          >
+            Clear
+          </button>
+        </div>
+      </header>
+
+      <div className="order-lines">
+        {lines.length === 0 ? (
+          <div className="empty-ledger">
+            <PosIcon name="layers" size={22} />
+            <strong>Order ledger is empty</strong>
+            <span>Add dishes from the menu to start a new ticket.</span>
+          </div>
+        ) : (
+          lines.map((line) => (
+            <OrderItem
+              key={line.id}
+              line={line}
+              onIncrease={onIncrease}
+              onDecrease={onDecrease}
+              onRemove={onRemove}
+              onUpdateModifier={onUpdateModifier}
+            />
+          ))
+        )}
+      </div>
+    </section>
+  )
+}
