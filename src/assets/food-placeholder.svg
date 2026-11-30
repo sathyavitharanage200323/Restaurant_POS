@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" role="img" aria-label="Food image unavailable">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3f6f3"/>
+      <stop offset="1" stop-color="#e9efe9"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="220" fill="url(#bg)"/>
+  <circle cx="160" cy="112" r="70" fill="#ffffff" stroke="#1f4d45" stroke-opacity="0.16" stroke-width="3"/>
+  <circle cx="160" cy="112" r="48" fill="none" stroke="#b8892b" stroke-opacity="0.5" stroke-width="3" stroke-dasharray="7 7"/>
+  <path d="M128 86l-8 52M144 84l-7 54M136 88c0 14 4 22 12 22h-2" fill="none" stroke="#1f4d45" stroke-width="5" stroke-linecap="round"/>
+  <path d="M188 84c12 8 15 24 6 33l-8 25" fill="none" stroke="#1f4d45" stroke-width="5" stroke-linecap="round"/>
+  <text x="160" y="196" text-anchor="middle" fill="#6b7280" font-family="Inter, sans-serif" font-size="14" font-weight="600">Image unavailable</text>
+</svg>

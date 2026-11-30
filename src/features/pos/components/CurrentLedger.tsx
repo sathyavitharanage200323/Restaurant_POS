@@ -25,7 +25,8 @@ export function CurrentLedger({
     <section className="ledger-section ledger-lines">
       <header className="ledger-header">
         <div>
-          <h2>Current Ledger</h2>
+          <h2>Current Order</h2>
+          <span className="order-number">#R-34562</span>
           <span>{itemCount} items</span>
         </div>
         <div className="ledger-header-actions">
@@ -45,7 +46,7 @@ export function CurrentLedger({
       <div className="order-lines">
         {lines.length === 0 ? (
           <div className="empty-ledger">
-            <PosIcon name="layers" size={22} />
+            <PosIcon name="layers" size={18} />
             <strong>Order ledger is empty</strong>
             <span>Add dishes from the menu to start a new ticket.</span>
           </div>

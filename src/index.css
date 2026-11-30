@@ -1,261 +1,307 @@
 :root {
-  /* Brand constants — identical in both themes. */
-  --gold: #be985a;
-  --gold-light: #d7b77f;
-  --gold-pale: #ead6b4;
-  --sage: #93aea5;
-  --sage-light: #b9cdc5;
-  --slate: #4d626c;
-  --slate-light: #78909b;
-  --olive: #2b281b;
-  --on-gold: #241f13;
+  /* Typography — one sans-serif across the app. */
+  --font-heading: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-  --font-heading: 'Space Grotesk', sans-serif;
-  --font-body: 'Plus Jakarta Sans', sans-serif;
+  /* Semantic design tokens — Light POS. */
+  --bg: #faf8f4;
+  --surface: #ffffff;
+  --surface-alt: #efe9de;
+  --border: #e8e2d6;
+  --primary: #1f4d45;
+  --primary-hover: #173a34;
+  --accent: #b8892b;
+  --accent-text: #1a1405;
+  --on-primary: #ffffff;
+  --price: #8f6a1d;
+  --text: #1e1e1e;
+  --text-muted: #6b6b6b;
+  --success: #247a48;
+  --warning: #c77d0a;
+  --danger: #c0392b;
+  --info: #2563a8;
+  --shadow: 0 4px 16px rgba(30, 30, 30, 0.06);
+  --glow: var(--shadow);
+  --sidebar: var(--primary);
+
+  /* Derived tokens keep every POS rule variable-only. */
+  --chrome-text: #ffffff;
+  --chrome-muted: rgba(255, 255, 255, 0.76);
+  --chrome-faint: rgba(255, 255, 255, 0.58);
+  --chrome-line: rgba(255, 255, 255, 0.14);
+  --chrome-hover: rgba(255, 255, 255, 0.1);
+  --chrome-active: #ffffff;
+  --chrome-active-text: var(--primary);
+  --primary-soft: rgba(31, 77, 69, 0.1);
+  --accent-soft: rgba(184, 137, 43, 0.16);
+  --success-soft: rgba(36, 122, 72, 0.12);
+  --danger-soft: rgba(192, 57, 43, 0.12);
+  --info-soft: rgba(37, 99, 168, 0.12);
+  --on-primary-soft: rgba(255, 255, 255, 0.16);
+  --overlay-scrim: rgba(30, 30, 30, 0.42);
+
+  /* Compact layout tokens. */
+  --pos-control-h: clamp(2.5rem, 4.6vh, 2.75rem);
+  --pos-secondary-h: 2.5rem;
+  --pos-filter-h: clamp(2.5rem, 4.6vh, 2.75rem);
+  --pos-quick-h: clamp(3rem, 6.2vh, 3.5rem);
+  --pos-status-h: 1.75rem;
+  --pos-card-img-h: clamp(5.25rem, 12.2vh, 6.875rem);
+  --pos-gap: clamp(0.3rem, 0.9vh, 0.5rem);
+  --pos-pad-x: clamp(0.625rem, 1.1vw, 1.25rem);
+  --pos-radius-sm: 0.625rem;
+  --pos-radius-md: 1rem;
+  --pos-radius-lg: 1.125rem;
+  --pos-tap: 2.75rem;
+
+  /* POS aliases — App.css consumes only these semantic names. */
+  --pos-bg: var(--bg);
+  --pos-surface: var(--surface);
+  --pos-surface-soft: var(--surface-alt);
+  --pos-primary: var(--primary);
+  --pos-primary-strong: var(--primary-hover);
+  --pos-on-primary: var(--on-primary);
+  --pos-chrome: var(--sidebar);
+  --pos-chrome-strong: var(--primary-hover);
+  --pos-on-chrome: var(--chrome-text);
+  --pos-accent: var(--accent);
+  --pos-accent-strong: var(--accent);
+  --pos-on-accent: var(--accent-text);
+  --pos-price: var(--price);
+  --pos-text: var(--text);
+  --pos-muted: var(--text-muted);
+  --pos-border: var(--border);
+  --pos-success: var(--success);
+  --pos-danger: var(--danger);
+  --pos-warning: var(--warning);
+  --pos-info: var(--info);
+  --pos-chrome-line: var(--chrome-line);
+  --pos-chrome-hover: var(--chrome-hover);
+  --pos-chrome-muted: var(--chrome-muted);
+  --pos-chrome-active-text: var(--chrome-active-text);
+  --pos-primary-soft: var(--primary-soft);
+  --pos-accent-soft: var(--accent-soft);
+  --pos-success-soft: var(--success-soft);
+  --pos-danger-soft: var(--danger-soft);
+  --pos-on-primary-soft: var(--on-primary-soft);
+  --pos-shadow-sm: var(--shadow);
+  --pos-shadow-card: var(--shadow);
+  --pos-shadow-raised: var(--shadow);
+  --pos-glow: var(--glow);
+
+  /* Legacy aliases — keep Dashboard and other routes working unchanged. */
+  --olive: var(--primary);
+  --olive-deep: var(--bg);
+  --olive-panel: var(--surface);
+  --olive-raised: var(--surface-alt);
+  --olive-hover: var(--surface-alt);
+  --olive-line: var(--border);
+  --gold: var(--accent);
+  --gold-light: var(--accent);
+  --gold-pale: var(--price);
+  --on-gold: var(--accent-text);
+  --sage: var(--success);
+  --sage-light: var(--success);
+  --slate: var(--text-muted);
+  --slate-light: var(--text-muted);
+  --secondary: var(--price);
+  --tertiary: var(--accent);
+  --surface-app: var(--bg);
+  --surface-card: var(--surface);
+  --surface-secondary: var(--surface-alt);
+  --text-secondary: var(--text-muted);
+  --error: var(--danger);
+
+  --gold-soft: var(--accent-soft);
+  --gold-line: var(--accent);
+  --gold-glow: var(--accent-soft);
+  --gold-wash: var(--accent-soft);
+  --gold-wash-medium: var(--accent-soft);
+  --gold-wash-strong: var(--accent-soft);
+  --gold-track: var(--accent-soft);
+  --sage-soft: var(--success-soft);
+  --sage-border: var(--success);
+  --sage-border-strong: var(--success);
+  --slate-soft: var(--surface-alt);
+  --slate-badge: var(--surface-alt);
+
+  --sidebar-gradient: linear-gradient(180deg, var(--sidebar), var(--primary-hover));
+  --topnav-gradient: linear-gradient(180deg, var(--sidebar), var(--primary-hover));
+  --card-gradient: linear-gradient(158deg, var(--surface), var(--surface-alt));
+  --panel-gradient: linear-gradient(160deg, var(--surface), var(--surface-alt));
+
+  --surface-input: var(--surface);
+  --surface-input-strong: var(--surface);
+  --surface-input-soft: var(--surface-alt);
+  --surface-soft: var(--surface-alt);
+  --surface-panel-alpha: var(--surface);
+  --surface-raised-alpha: var(--surface-alt);
+  --surface-float: var(--surface);
+  --surface-tooltip: var(--surface);
+  --surface-modal: var(--surface);
+  --surface-on-gold: var(--on-primary-soft);
+  --border-on-gold: var(--chrome-line);
+
+  --chart-1: var(--primary);
+  --chart-2: var(--accent);
+  --chart-3: var(--success);
+  --chart-4: var(--info);
+  --chart-5: var(--danger);
+  --chart-grid: var(--border);
+  --chart-track: var(--surface-alt);
+  --chart-glow: var(--primary-soft);
+  --row-divider: var(--border);
+  --row-hover: var(--surface-alt);
+
+  --shadow-xs: var(--shadow);
+  --shadow-sm: var(--shadow);
+  --shadow-card: var(--shadow);
+  --shadow-raised: var(--shadow);
+  --shadow-popover: var(--shadow);
+  --shadow-modal: var(--shadow);
+  --shadow-topnav: var(--shadow);
 
   font-family: var(--font-body);
   color: var(--text);
-  background: var(--olive-deep);
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Existing dark appearance — token values preserved. */
-:root[data-theme='dark'],
-:root:not([data-theme]) {
-  --gold-soft: rgba(190, 152, 90, 0.16);
-  --gold-line: rgba(190, 152, 90, 0.42);
-  --gold-glow: rgba(190, 152, 90, 0.22);
-  --gold-wash: rgba(190, 152, 90, 0.07);
-  --gold-wash-medium: rgba(190, 152, 90, 0.18);
-  --gold-wash-strong: rgba(190, 152, 90, 0.24);
-  --gold-track: rgba(190, 152, 90, 0.12);
+/* Dark POS — navy slate with coral accents. */
+:root[data-theme='dark'] {
+  --bg: #1F1D2B;
+  --sidebar: #252836;
+  --surface: #252836;
+  --surface-alt: #2D303E;
+  --border: #393C49;
+  --primary: #EA7C69;
+  --primary-hover: #F08C7A;
+  --primary-soft: rgba(234, 124, 105, 0.14);
+  --accent: #EA7C69;
+  --accent-text: #1F1D2B;
+  --on-primary: #1F1D2B;
+  --price: #EA7C69;
+  --text: #FFFFFF;
+  --text-muted: #ABBBC2;
+  --success: #50D1AA;
+  --warning: #FFB572;
+  --danger: #FF7CA3;
+  --info: #65B0F6;
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --glow: 0 6px 18px rgba(234, 124, 105, 0.3);
 
-  --sage-soft: rgba(147, 174, 165, 0.14);
-  --sage-border: rgba(147, 174, 165, 0.32);
-  --sage-border-strong: rgba(147, 174, 165, 0.35);
+  --chrome-text: #FFFFFF;
+  --chrome-muted: #ABBBC2;
+  --chrome-faint: rgba(171, 187, 194, 0.72);
+  --chrome-line: #393C49;
+  --chrome-hover: rgba(171, 187, 194, 0.08);
+  --chrome-active: var(--primary);
+  --chrome-active-text: var(--accent-text);
+  --accent-soft: rgba(234, 124, 105, 0.14);
+  --success-soft: rgba(80, 209, 170, 0.14);
+  --danger-soft: rgba(255, 124, 163, 0.14);
+  --info-soft: rgba(101, 176, 246, 0.14);
+  --on-primary-soft: rgba(31, 29, 43, 0.14);
+  --overlay-scrim: rgba(8, 7, 14, 0.6);
 
-  --slate-soft: rgba(77, 98, 108, 0.2);
-  --slate-badge: rgba(77, 98, 108, 0.22);
+  --pos-chrome-strong: var(--surface-alt);
+  --pos-primary-strong: var(--primary-hover);
+  --pos-accent-strong: var(--accent);
+  --pos-shadow-sm: none;
+  --pos-shadow-card: none;
+  --pos-shadow-raised: var(--shadow);
+  --pos-glow: var(--glow);
 
-  --olive-deep: #191810;
-  --olive-panel: #232116;
-  --olive-raised: #302c1e;
-  --olive-hover: #3b3524;
-  --olive-line: rgba(190, 152, 90, 0.17);
-
-  --sidebar-gradient: linear-gradient(180deg, #232116, #191810);
-  --topnav-gradient: linear-gradient(180deg, #232116, #252216);
-  --card-gradient: linear-gradient(158deg, rgba(48, 44, 30, 0.92), rgba(35, 33, 22, 0.96));
-  --panel-gradient: linear-gradient(160deg, #232116, #201e14);
-
-  --surface-input: rgba(25, 24, 16, 0.45);
-  --surface-input-strong: rgba(25, 24, 16, 0.55);
-  --surface-input-soft: rgba(25, 24, 16, 0.42);
-  --surface-soft: rgba(25, 24, 16, 0.32);
-  --surface-panel-alpha: rgba(35, 33, 22, 0.7);
-  --surface-raised-alpha: rgba(48, 44, 30, 0.68);
-  --surface-float: #201e14;
-  --surface-tooltip: #1c1a11;
-  --surface-modal: rgba(25, 24, 16, 0.86);
-  --overlay-scrim: rgba(43, 40, 27, 0.72);
-  --surface-on-gold: rgba(36, 31, 19, 0.12);
-  --border-on-gold: rgba(36, 31, 19, 0.25);
-
-  --text: #eee5d3;
-  --text-secondary: #b1a88f;
-  --text-muted: #b1a88f;
-  --text-faint: #857e69;
-
-  /* Existing chart series — preserved for Dark Mode. */
-  --chart-1: #be985a;
-  --chart-2: #d7b77f;
-  --chart-3: #93aea5;
-  --chart-4: #4d626c;
-  --chart-5: #78909b;
-
-  --chart-grid: rgba(190, 152, 90, 0.12);
-  --chart-track: rgba(190, 152, 90, 0.1);
-  --chart-glow: rgba(190, 152, 90, 0.25);
-  --row-divider: rgba(190, 152, 90, 0.08);
-  --row-hover: rgba(190, 152, 90, 0.08);
-
-  --shadow-xs: 0 6px 16px rgba(190, 152, 90, 0.22);
-  --shadow-sm: 0 5px 14px rgba(190, 152, 90, 0.2);
-  --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.16);
-  --shadow-raised: 0 8px 16px rgba(0, 0, 0, 0.2);
-  --shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.48);
-  --shadow-modal: 0 18px 44px rgba(0, 0, 0, 0.28);
-  --shadow-topnav: 0 6px 18px rgba(0, 0, 0, 0.12);
+  /* Flat dark surfaces — no gradients anywhere. */
+  --sidebar-gradient: var(--sidebar);
+  --topnav-gradient: var(--sidebar);
+  --card-gradient: var(--surface);
+  --panel-gradient: var(--surface);
 }
 
-/* Cream & Coffee Roast — warm premium light appearance. */
-:root[data-theme='light'] {
-  /* Exact theme tokens. */
-  --primary: #3e2723;
-  --secondary: #97765a;
-  --tertiary: #c39b3a;
-  --surface-app: #f1e9e0;
-  --surface-card: #fffdf9;
-  --surface-secondary: #f5efeb;
-  --border: #e6dfd7;
-  --text-secondary: #6d5a50;
-  --success: #4f8064;
-  --error: #c62828;
-  --on-primary: #fffdf9;
+/* Chrome foregrounds are explicit tokens so both themes stay readable. */
+:root .shell-sidebar,
+:root .shell-topnav {
+  --text: var(--chrome-text);
+  --text-muted: var(--chrome-muted);
+  --text-faint: var(--chrome-faint);
+  --olive-line: var(--chrome-line);
+  --olive-hover: var(--chrome-hover);
+  --gold-soft: var(--accent-soft);
+  --gold-line: var(--accent);
+  --gold-light: var(--accent);
+  --gold-pale: var(--price);
+}
 
-  /* Existing aliases mapped onto the Cream & Coffee Roast palette. */
-  --olive: var(--primary);
-  --olive-deep: var(--surface-app);
-  --olive-panel: var(--surface-card);
-  --olive-raised: var(--surface-secondary);
-  --olive-hover: #ede2d7;
+:root .shell-nav-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.shell-app.has-pos-view .shell-nav-item.is-active {
+  border-color: transparent;
+  background: var(--chrome-active);
+  box-shadow: var(--pos-shadow-sm);
+  color: var(--pos-chrome-active-text);
+}
+
+:root .shell-nav-badge {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Search field sits inside a dark chrome bar but must stay readable. */
+:root .shell-top-search {
+  --text: var(--text);
+  --text-faint: var(--text-muted);
   --olive-line: var(--border);
-
-  --gold: var(--primary);
-  --gold-light: var(--secondary);
-  --gold-pale: #97765a;
-  --on-gold: var(--on-primary);
-
-  --sage: var(--success);
-  --sage-light: var(--success);
-  --slate: var(--text-secondary);
-  --slate-light: #8a766a;
-
-  --gold-soft: rgba(195, 155, 58, 0.14);
-  --gold-line: rgba(195, 155, 58, 0.5);
-  --gold-glow: rgba(62, 39, 35, 0.14);
-  --gold-wash: rgba(195, 155, 58, 0.07);
-  --gold-wash-medium: rgba(195, 155, 58, 0.14);
-  --gold-wash-strong: rgba(195, 155, 58, 0.2);
-  --gold-track: rgba(195, 155, 58, 0.18);
-
-  --sage-soft: rgba(79, 128, 100, 0.14);
-  --sage-border: rgba(79, 128, 100, 0.34);
-  --sage-border-strong: rgba(79, 128, 100, 0.42);
-
-  --slate-soft: rgba(109, 90, 80, 0.12);
-  --slate-badge: rgba(109, 90, 80, 0.14);
-
-  --sidebar-gradient: linear-gradient(180deg, #3e2723, #4a302a);
-  --topnav-gradient: linear-gradient(180deg, #3e2723, #4a302a);
-  --card-gradient: linear-gradient(158deg, #fffdf9, #f9f3ec);
-  --panel-gradient: linear-gradient(160deg, #fffdf9, #f5efeb);
-
-  --surface-input: #fffdf9;
-  --surface-input-strong: #fffdf9;
-  --surface-input-soft: #f5efeb;
-  --surface-soft: rgba(151, 118, 90, 0.08);
-  --surface-panel-alpha: rgba(255, 253, 249, 0.98);
-  --surface-raised-alpha: rgba(245, 239, 235, 0.94);
-  --surface-float: #fffdf9;
-  --surface-tooltip: #fffdf9;
-  --surface-modal: rgba(255, 253, 249, 0.98);
-  --overlay-scrim: rgba(62, 39, 35, 0.42);
-  --surface-on-gold: rgba(255, 253, 249, 0.16);
-  --border-on-gold: rgba(255, 253, 249, 0.24);
-
-  --text: #3e2723;
-  --text-muted: var(--text-secondary);
-  --text-faint: #97765a;
-
-  /* Chart series for Cream & Coffee Roast. */
-  --chart-1: #3e2723;
-  --chart-2: #97765a;
-  --chart-3: #4f8064;
-  --chart-4: #c39b3a;
-  --chart-5: #c62828;
-
-  --chart-grid: rgba(109, 90, 80, 0.16);
-  --chart-track: rgba(195, 155, 58, 0.18);
-  --chart-glow: rgba(62, 39, 35, 0.16);
-  --row-divider: rgba(230, 223, 215, 0.9);
-  --row-hover: rgba(151, 118, 90, 0.08);
-
-  --shadow-xs: 0 6px 16px rgba(62, 39, 35, 0.1);
-  --shadow-sm: 0 5px 14px rgba(62, 39, 35, 0.1);
-  --shadow-card: 0 8px 22px rgba(62, 39, 35, 0.08);
-  --shadow-raised: 0 8px 18px rgba(62, 39, 35, 0.12);
-  --shadow-popover: 0 16px 36px rgba(62, 39, 35, 0.18);
-  --shadow-modal: 0 18px 44px rgba(62, 39, 35, 0.14);
-  --shadow-topnav: 0 6px 18px rgba(62, 39, 35, 0.08);
-}
-
-/* Espresso navigation surfaces need cream foregrounds in Light Mode. */
-:root[data-theme='light'] .shell-sidebar,
-:root[data-theme='light'] .shell-topnav {
-  --text: #fffdf9;
-  --text-muted: rgba(255, 253, 249, 0.76);
-  --text-faint: rgba(255, 253, 249, 0.58);
-  --olive-line: rgba(255, 253, 249, 0.16);
-  --olive-hover: rgba(255, 253, 249, 0.08);
-  --gold-soft: rgba(195, 155, 58, 0.18);
-  --gold-line: rgba(195, 155, 58, 0.52);
-  --gold-light: #c39b3a;
-  --gold-pale: #97765a;
-}
-
-:root[data-theme='light'] .shell-nav-item.is-active {
-  border-color: #c39b3a;
-  background: rgba(195, 155, 58, 0.2);
-  box-shadow: inset 3px 0 0 #c39b3a;
-}
-
-:root[data-theme='light'] .shell-nav-badge {
-  border-color: #c39b3a;
-  background: rgba(195, 155, 58, 0.2);
-  color: #c39b3a;
-}
-
-/* Search field sits inside the espresso top bar but must stay readable. */
-:root[data-theme='light'] .shell-top-search {
-  --text: #3e2723;
-  --text-faint: #97765a;
-  --olive-line: #e6dfd7;
   color: var(--text-faint);
 }
 
-/* Dropdown panels are light surfaces even when anchored in dark chrome. */
-:root[data-theme='light'] .shell-dropdown {
-  --text: #3e2723;
-  --text-muted: #6d5a50;
-  --text-faint: #97765a;
-  --olive-line: #e6dfd7;
-  --olive-hover: #f5efeb;
-  --gold-soft: rgba(195, 155, 58, 0.14);
-  --gold-line: rgba(195, 155, 58, 0.5);
-  --gold-light: #3e2723;
+/* Dropdown panels are surface-colored even when anchored in dark chrome. */
+:root .shell-dropdown {
+  --text: var(--text);
+  --text-muted: var(--text-muted);
+  --text-faint: var(--text-muted);
+  --olive-line: var(--border);
+  --olive-hover: var(--surface-alt);
+  --gold-soft: var(--accent-soft);
+  --gold-line: var(--accent);
+  --gold-light: var(--text);
   color: var(--text);
   border-color: var(--border);
   background: var(--surface-float);
 }
 
-/* Mustard highlights on selected controls in the content area. */
-:root[data-theme='light'] .order-type-button.is-selected {
-  border-color: #c39b3a;
-  background: #c39b3a;
-  color: #3e2723;
+/* Selected controls use the active semantic token for the current theme. */
+:root .order-type-button.is-selected {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
-:root[data-theme='light'] .order-type-button.is-selected kbd {
-  border-color: rgba(62, 39, 35, 0.25);
-  background: rgba(255, 253, 249, 0.38);
-  color: #3e2723;
+:root .order-type-button.is-selected kbd {
+  border-color: var(--on-primary-soft);
+  background: var(--on-primary-soft);
+  color: var(--on-primary);
 }
 
-:root[data-theme='light'] .payment-method.is-selected,
-:root[data-theme='light'] .filter-chip.is-active,
-:root[data-theme='light'] .bottom-category.is-active,
-:root[data-theme='light'] .bottom-filter-button.is-active,
-:root[data-theme='light'] .voice-button.is-active,
-:root[data-theme='light'] .sidebar-nav-item.is-active,
-:root[data-theme='light'] .dash-range-selector button.is-active,
-:root[data-theme='light'] .dash-chart-selector button.is-active {
-  border-color: #c39b3a;
-  background: rgba(195, 155, 58, 0.14);
-  color: #97765a;
+:root .payment-method.is-selected,
+:root .filter-chip.is-active,
+:root .bottom-category.is-active,
+:root .bottom-filter-button.is-active,
+:root .voice-button.is-active,
+:root .sidebar-nav-item.is-active,
+:root .dash-range-selector button.is-active,
+:root .dash-chart-selector button.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 * {
@@ -275,7 +321,7 @@ body {
   overflow: hidden;
   font-size: 12px;
   line-height: 1.35;
-  background: var(--olive-deep);
+  background: var(--bg);
 }
 
 button,
@@ -295,7 +341,7 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 
+import { AppIcon } from '../../components/common/AppIcon'
 import { DashboardPage } from '../dashboard/DashboardPage'
 import { POSPage } from '../pos/POSPage'
 import { useAuth } from '../../hooks/useAuth'
@@ -59,7 +60,7 @@ export function AppShell() {
   const resolvedModule = restrictedDashboard ? 'Dashboard' : activeModule ?? 'Selected Module'
 
   return (
-    <div className="shell-app">
+    <div className={`shell-app${resolvedView === 'pos' ? ' has-pos-view' : ''}`}>
       <AppSidebar
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
@@ -68,6 +69,18 @@ export function AppShell() {
         activeModule={activeModule}
         onNavigate={navigate}
       />
+
+      {resolvedView === 'pos' ? (
+        <button
+          type="button"
+          className="shell-pos-logout"
+          onClick={() => void logout()}
+          title="Logout"
+          aria-label="Logout"
+        >
+          <AppIcon name="logout" size={18} />
+        </button>
+      ) : null}
 
       <div className="shell-main">
         <TopNavigation

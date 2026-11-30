@@ -1,11 +1,11 @@
 import type { PaymentMethodKey } from '../types'
 import { PosIcon, type PosIconName } from './PosIcon'
 
-const ACTIONS: Array<{ label: string; icon: PosIconName }> = [
-  { label: 'Recall', icon: 'clock' },
-  { label: 'Hold', icon: 'layers' },
-  { label: 'Save', icon: 'check' },
-  { label: 'Void', icon: 'close' },
+const ACTIONS: Array<{ key: string; label: string; icon: PosIconName }> = [
+  { key: 'recall', label: 'Recall', icon: 'clock' },
+  { key: 'hold', label: 'Hold', icon: 'layers' },
+  { key: 'save', label: 'Save', icon: 'check' },
+  { key: 'void', label: 'Void', icon: 'close' },
 ]
 
 const METHODS: Array<{ key: PaymentMethodKey; label: string; icon: PosIconName }> = [
@@ -24,9 +24,16 @@ export function PaymentMethods({ value, onChange }: PaymentMethodsProps) {
     <section className="ledger-section payment-section" aria-label="Payment">
       <div className="payment-actions">
         {ACTIONS.map((action) => (
-          <button key={action.label} type="button" title={`${action.label} (demo)`}>
+          <button
+            key={action.key}
+            type="button"
+            className={`payment-action payment-action-${action.key} has-tooltip`}
+            title={`${action.label} (demo)`}
+            data-tooltip={`${action.label} (demo)`}
+            aria-label={`${action.label} (demo)`}
+          >
             <PosIcon name={action.icon} size={14} />
-            {action.label}
+            <span>{action.label}</span>
           </button>
         ))}
       </div>
@@ -51,8 +58,8 @@ export function PaymentMethods({ value, onChange }: PaymentMethodsProps) {
         className="charge-button"
         title="Visual demo only — no payment is processed"
       >
-        <PosIcon name="bolt" size={16} />
-        CHARGE &amp; PAY
+        <PosIcon name="arrowRight" size={18} />
+        Continue to Payment
       </button>
     </section>
   )

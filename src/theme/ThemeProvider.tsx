@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 
 import { ThemeContext, type ThemeContextValue } from './theme-context'
 import {
@@ -9,9 +16,36 @@ import {
   type ThemePreference,
 } from './theme'
 
+function subscribeToSystemTheme(onChange: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {}
+  }
+
+  const query = window.matchMedia('(prefers-color-scheme: dark)')
+  if (typeof query.addEventListener === 'function') {
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }
+
+  query.addListener(onChange)
+  return () => query.removeListener(onChange)
+}
+
+function getSystemThemeSnapshot(): Theme {
+  return resolveSystemTheme()
+}
+
+function getServerThemeSnapshot(): Theme {
+  return 'light'
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(readThemePreference)
-  const [systemTheme, setSystemTheme] = useState<Theme>(resolveSystemTheme)
+  const systemTheme = useSyncExternalStore(
+    subscribeToSystemTheme,
+    getSystemThemeSnapshot,
+    getServerThemeSnapshot,
+  )
 
   const theme: Theme = preference === 'system' ? systemTheme : preference
 
@@ -20,25 +54,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.dataset.theme = theme
     root.style.colorScheme = theme
   }, [theme])
-
-  useEffect(() => {
-    if (preference !== 'system' || typeof window.matchMedia !== 'function') {
-      return
-    }
-
-    const query = window.matchMedia('(prefers-color-scheme: light)')
-    const update = (event: MediaQueryListEvent) => {
-      setSystemTheme(event.matches ? 'light' : 'dark')
-    }
-
-    if (typeof query.addEventListener === 'function') {
-      query.addEventListener('change', update)
-      return () => query.removeEventListener('change', update)
-    }
-
-    query.addListener(update)
-    return () => query.removeListener(update)
-  }, [preference])
 
   const setPreference = useCallback((next: ThemePreference) => {
     setPreferenceState(next)

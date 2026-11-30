@@ -2,7 +2,7 @@ export type Theme = 'light' | 'dark'
 export type ThemePreference = Theme | 'system'
 
 export const THEME_STORAGE_KEY = 'lankaserve.theme'
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'dark'
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system'
 
 export function isThemePreference(value: string | null): value is ThemePreference {
   return value === 'light' || value === 'dark' || value === 'system'
@@ -18,12 +18,8 @@ export function readThemePreference(): ThemePreference {
 }
 
 export function resolveSystemTheme(): Theme {
-  if (
-    typeof window === 'undefined' ||
-    typeof window.matchMedia !== 'function' ||
-    !window.matchMedia('(prefers-color-scheme: light)').matches
-  ) {
-    return 'dark'
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return 'light'
   }
-  return 'light'
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }

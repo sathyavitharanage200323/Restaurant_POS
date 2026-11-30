@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { formatLkr } from '../../../utils/currency'
 import type { OrderLine } from '../types'
+import { FoodImage } from './FoodImage'
 import { PosIcon } from './PosIcon'
 
 interface OrderItemProps {
@@ -29,7 +30,7 @@ export function OrderItem({
 
   return (
     <article className="order-item">
-      <img src={line.image} alt="" />
+      <FoodImage className="order-item-image" src={line.image} alt={line.name} />
 
       <div className="order-item-body">
         <div className="order-item-title">
@@ -41,7 +42,7 @@ export function OrderItem({
             aria-label={`Edit modifier for ${line.name}`}
             onClick={() => setEditing((current) => !current)}
           >
-            <PosIcon name="edit" size={13} />
+            <PosIcon name="edit" size={14} />
           </button>
         </div>
 
@@ -55,7 +56,7 @@ export function OrderItem({
               if (event.key === 'Enter') commitModifier()
             }}
             aria-label={`Modifier for ${line.name}`}
-            placeholder="Add modifier"
+            placeholder="Order Note..."
           />
         ) : (
           <span className="order-modifier">
@@ -92,7 +93,7 @@ export function OrderItem({
         title="Remove item"
         aria-label={`Remove ${line.name}`}
       >
-        <PosIcon name="trash" size={13} />
+        <PosIcon name="trash" size={14} />
       </button>
     </article>
   )
