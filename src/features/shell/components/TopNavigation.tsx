@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { AppIcon } from '../../../components/common/AppIcon'
+import { ThemeToggle } from '../../../components/common/ThemeToggle'
 import type { AuthIdentity } from '../../../types/electron-api'
 import { settingString } from '../hooks/useAppSettings'
 
@@ -224,6 +225,7 @@ export function TopNavigation({
       </div>
 
       <div className="shell-top-actions">
+        <ThemeToggle />
         <button
           type="button"
           className="shell-top-icon-button has-badge"

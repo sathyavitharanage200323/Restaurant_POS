@@ -1,28 +1,14 @@
 :root {
+  /* Brand constants — identical in both themes. */
   --gold: #be985a;
   --gold-light: #d7b77f;
   --gold-pale: #ead6b4;
-  --gold-soft: rgba(190, 152, 90, 0.16);
-  --gold-line: rgba(190, 152, 90, 0.42);
-
   --sage: #93aea5;
   --sage-light: #b9cdc5;
-  --sage-soft: rgba(147, 174, 165, 0.14);
-
   --slate: #4d626c;
   --slate-light: #78909b;
-  --slate-soft: rgba(77, 98, 108, 0.2);
-
   --olive: #2b281b;
-  --olive-deep: #191810;
-  --olive-panel: #232116;
-  --olive-raised: #302c1e;
-  --olive-hover: #3b3524;
-  --olive-line: rgba(190, 152, 90, 0.17);
-
-  --text: #eee5d3;
-  --text-muted: #b1a88f;
-  --text-faint: #857e69;
+  --on-gold: #241f13;
 
   --font-heading: 'Space Grotesk', sans-serif;
   --font-body: 'Plus Jakarta Sans', sans-serif;
@@ -34,6 +20,242 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Existing dark appearance — token values preserved. */
+:root[data-theme='dark'],
+:root:not([data-theme]) {
+  --gold-soft: rgba(190, 152, 90, 0.16);
+  --gold-line: rgba(190, 152, 90, 0.42);
+  --gold-glow: rgba(190, 152, 90, 0.22);
+  --gold-wash: rgba(190, 152, 90, 0.07);
+  --gold-wash-medium: rgba(190, 152, 90, 0.18);
+  --gold-wash-strong: rgba(190, 152, 90, 0.24);
+  --gold-track: rgba(190, 152, 90, 0.12);
+
+  --sage-soft: rgba(147, 174, 165, 0.14);
+  --sage-border: rgba(147, 174, 165, 0.32);
+  --sage-border-strong: rgba(147, 174, 165, 0.35);
+
+  --slate-soft: rgba(77, 98, 108, 0.2);
+  --slate-badge: rgba(77, 98, 108, 0.22);
+
+  --olive-deep: #191810;
+  --olive-panel: #232116;
+  --olive-raised: #302c1e;
+  --olive-hover: #3b3524;
+  --olive-line: rgba(190, 152, 90, 0.17);
+
+  --sidebar-gradient: linear-gradient(180deg, #232116, #191810);
+  --topnav-gradient: linear-gradient(180deg, #232116, #252216);
+  --card-gradient: linear-gradient(158deg, rgba(48, 44, 30, 0.92), rgba(35, 33, 22, 0.96));
+  --panel-gradient: linear-gradient(160deg, #232116, #201e14);
+
+  --surface-input: rgba(25, 24, 16, 0.45);
+  --surface-input-strong: rgba(25, 24, 16, 0.55);
+  --surface-input-soft: rgba(25, 24, 16, 0.42);
+  --surface-soft: rgba(25, 24, 16, 0.32);
+  --surface-panel-alpha: rgba(35, 33, 22, 0.7);
+  --surface-raised-alpha: rgba(48, 44, 30, 0.68);
+  --surface-float: #201e14;
+  --surface-tooltip: #1c1a11;
+  --surface-modal: rgba(25, 24, 16, 0.86);
+  --overlay-scrim: rgba(43, 40, 27, 0.72);
+  --surface-on-gold: rgba(36, 31, 19, 0.12);
+  --border-on-gold: rgba(36, 31, 19, 0.25);
+
+  --text: #eee5d3;
+  --text-secondary: #b1a88f;
+  --text-muted: #b1a88f;
+  --text-faint: #857e69;
+
+  /* Existing chart series — preserved for Dark Mode. */
+  --chart-1: #be985a;
+  --chart-2: #d7b77f;
+  --chart-3: #93aea5;
+  --chart-4: #4d626c;
+  --chart-5: #78909b;
+
+  --chart-grid: rgba(190, 152, 90, 0.12);
+  --chart-track: rgba(190, 152, 90, 0.1);
+  --chart-glow: rgba(190, 152, 90, 0.25);
+  --row-divider: rgba(190, 152, 90, 0.08);
+  --row-hover: rgba(190, 152, 90, 0.08);
+
+  --shadow-xs: 0 6px 16px rgba(190, 152, 90, 0.22);
+  --shadow-sm: 0 5px 14px rgba(190, 152, 90, 0.2);
+  --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.16);
+  --shadow-raised: 0 8px 16px rgba(0, 0, 0, 0.2);
+  --shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.48);
+  --shadow-modal: 0 18px 44px rgba(0, 0, 0, 0.28);
+  --shadow-topnav: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+/* Cream & Coffee Roast — warm premium light appearance. */
+:root[data-theme='light'] {
+  /* Exact theme tokens. */
+  --primary: #3e2723;
+  --secondary: #97765a;
+  --tertiary: #c39b3a;
+  --surface-app: #f1e9e0;
+  --surface-card: #fffdf9;
+  --surface-secondary: #f5efeb;
+  --border: #e6dfd7;
+  --text-secondary: #6d5a50;
+  --success: #4f8064;
+  --error: #c62828;
+  --on-primary: #fffdf9;
+
+  /* Existing aliases mapped onto the Cream & Coffee Roast palette. */
+  --olive: var(--primary);
+  --olive-deep: var(--surface-app);
+  --olive-panel: var(--surface-card);
+  --olive-raised: var(--surface-secondary);
+  --olive-hover: #ede2d7;
+  --olive-line: var(--border);
+
+  --gold: var(--primary);
+  --gold-light: var(--secondary);
+  --gold-pale: #97765a;
+  --on-gold: var(--on-primary);
+
+  --sage: var(--success);
+  --sage-light: var(--success);
+  --slate: var(--text-secondary);
+  --slate-light: #8a766a;
+
+  --gold-soft: rgba(195, 155, 58, 0.14);
+  --gold-line: rgba(195, 155, 58, 0.5);
+  --gold-glow: rgba(62, 39, 35, 0.14);
+  --gold-wash: rgba(195, 155, 58, 0.07);
+  --gold-wash-medium: rgba(195, 155, 58, 0.14);
+  --gold-wash-strong: rgba(195, 155, 58, 0.2);
+  --gold-track: rgba(195, 155, 58, 0.18);
+
+  --sage-soft: rgba(79, 128, 100, 0.14);
+  --sage-border: rgba(79, 128, 100, 0.34);
+  --sage-border-strong: rgba(79, 128, 100, 0.42);
+
+  --slate-soft: rgba(109, 90, 80, 0.12);
+  --slate-badge: rgba(109, 90, 80, 0.14);
+
+  --sidebar-gradient: linear-gradient(180deg, #3e2723, #4a302a);
+  --topnav-gradient: linear-gradient(180deg, #3e2723, #4a302a);
+  --card-gradient: linear-gradient(158deg, #fffdf9, #f9f3ec);
+  --panel-gradient: linear-gradient(160deg, #fffdf9, #f5efeb);
+
+  --surface-input: #fffdf9;
+  --surface-input-strong: #fffdf9;
+  --surface-input-soft: #f5efeb;
+  --surface-soft: rgba(151, 118, 90, 0.08);
+  --surface-panel-alpha: rgba(255, 253, 249, 0.98);
+  --surface-raised-alpha: rgba(245, 239, 235, 0.94);
+  --surface-float: #fffdf9;
+  --surface-tooltip: #fffdf9;
+  --surface-modal: rgba(255, 253, 249, 0.98);
+  --overlay-scrim: rgba(62, 39, 35, 0.42);
+  --surface-on-gold: rgba(255, 253, 249, 0.16);
+  --border-on-gold: rgba(255, 253, 249, 0.24);
+
+  --text: #3e2723;
+  --text-muted: var(--text-secondary);
+  --text-faint: #97765a;
+
+  /* Chart series for Cream & Coffee Roast. */
+  --chart-1: #3e2723;
+  --chart-2: #97765a;
+  --chart-3: #4f8064;
+  --chart-4: #c39b3a;
+  --chart-5: #c62828;
+
+  --chart-grid: rgba(109, 90, 80, 0.16);
+  --chart-track: rgba(195, 155, 58, 0.18);
+  --chart-glow: rgba(62, 39, 35, 0.16);
+  --row-divider: rgba(230, 223, 215, 0.9);
+  --row-hover: rgba(151, 118, 90, 0.08);
+
+  --shadow-xs: 0 6px 16px rgba(62, 39, 35, 0.1);
+  --shadow-sm: 0 5px 14px rgba(62, 39, 35, 0.1);
+  --shadow-card: 0 8px 22px rgba(62, 39, 35, 0.08);
+  --shadow-raised: 0 8px 18px rgba(62, 39, 35, 0.12);
+  --shadow-popover: 0 16px 36px rgba(62, 39, 35, 0.18);
+  --shadow-modal: 0 18px 44px rgba(62, 39, 35, 0.14);
+  --shadow-topnav: 0 6px 18px rgba(62, 39, 35, 0.08);
+}
+
+/* Espresso navigation surfaces need cream foregrounds in Light Mode. */
+:root[data-theme='light'] .shell-sidebar,
+:root[data-theme='light'] .shell-topnav {
+  --text: #fffdf9;
+  --text-muted: rgba(255, 253, 249, 0.76);
+  --text-faint: rgba(255, 253, 249, 0.58);
+  --olive-line: rgba(255, 253, 249, 0.16);
+  --olive-hover: rgba(255, 253, 249, 0.08);
+  --gold-soft: rgba(195, 155, 58, 0.18);
+  --gold-line: rgba(195, 155, 58, 0.52);
+  --gold-light: #c39b3a;
+  --gold-pale: #97765a;
+}
+
+:root[data-theme='light'] .shell-nav-item.is-active {
+  border-color: #c39b3a;
+  background: rgba(195, 155, 58, 0.2);
+  box-shadow: inset 3px 0 0 #c39b3a;
+}
+
+:root[data-theme='light'] .shell-nav-badge {
+  border-color: #c39b3a;
+  background: rgba(195, 155, 58, 0.2);
+  color: #c39b3a;
+}
+
+/* Search field sits inside the espresso top bar but must stay readable. */
+:root[data-theme='light'] .shell-top-search {
+  --text: #3e2723;
+  --text-faint: #97765a;
+  --olive-line: #e6dfd7;
+  color: var(--text-faint);
+}
+
+/* Dropdown panels are light surfaces even when anchored in dark chrome. */
+:root[data-theme='light'] .shell-dropdown {
+  --text: #3e2723;
+  --text-muted: #6d5a50;
+  --text-faint: #97765a;
+  --olive-line: #e6dfd7;
+  --olive-hover: #f5efeb;
+  --gold-soft: rgba(195, 155, 58, 0.14);
+  --gold-line: rgba(195, 155, 58, 0.5);
+  --gold-light: #3e2723;
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--surface-float);
+}
+
+/* Mustard highlights on selected controls in the content area. */
+:root[data-theme='light'] .order-type-button.is-selected {
+  border-color: #c39b3a;
+  background: #c39b3a;
+  color: #3e2723;
+}
+
+:root[data-theme='light'] .order-type-button.is-selected kbd {
+  border-color: rgba(62, 39, 35, 0.25);
+  background: rgba(255, 253, 249, 0.38);
+  color: #3e2723;
+}
+
+:root[data-theme='light'] .payment-method.is-selected,
+:root[data-theme='light'] .filter-chip.is-active,
+:root[data-theme='light'] .bottom-category.is-active,
+:root[data-theme='light'] .bottom-filter-button.is-active,
+:root[data-theme='light'] .voice-button.is-active,
+:root[data-theme='light'] .sidebar-nav-item.is-active,
+:root[data-theme='light'] .dash-range-selector button.is-active,
+:root[data-theme='light'] .dash-chart-selector button.is-active {
+  border-color: #c39b3a;
+  background: rgba(195, 155, 58, 0.14);
+  color: #97765a;
 }
 
 * {
@@ -98,7 +320,7 @@ kbd {
   padding: 1px 4px;
   border: 1px solid var(--olive-line);
   border-radius: 4px;
-  background: rgba(25, 24, 16, 0.55);
+  background: var(--surface-input-strong);
   color: var(--text-faint);
   font-family: var(--font-body);
   font-size: 8px;
@@ -118,4 +340,27 @@ kbd {
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: var(--gold-line);
+}
+
+/* Smooth app-wide theme transition without changing layout. */
+.shell-app,
+.shell-app *,
+.shell-app *::before,
+.shell-app *::after {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: 0.22s;
+  transition-timing-function: ease;
+}
+
+.shell-theme-toggle svg {
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-app,
+  .shell-app *,
+  .shell-app *::before,
+  .shell-app *::after {
+    transition: none !important;
+  }
 }
