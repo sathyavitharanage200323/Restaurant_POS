@@ -161,7 +161,7 @@ body,
 
 /* Keep the POS rail to the requested destinations. */
 .shell-app.has-pos-view
-  .shell-nav-item:not([data-nav-key='dashboard']):not([data-nav-key='pos']):not([data-nav-key='orders']):not([data-nav-key='tables']):not([data-nav-key='menu']):not([data-nav-key='inventory']):not([data-nav-key='reports']):not([data-nav-key='settings']) {
+  .shell-nav-item:not([data-nav-key='dashboard']):not([data-nav-key='pos']):not([data-nav-key='orders']):not([data-nav-key='tables']):not([data-nav-key='customers']):not([data-nav-key='products']):not([data-nav-key='inventory']):not([data-nav-key='reports']):not([data-nav-key='settings']) {
   display: none;
 }
 

@@ -313,6 +313,66 @@ const ICON_PATHS = {
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </>
   ),
+  list: (
+    <>
+      <path d="M8 6h13M8 12h13M8 18h13" />
+      <path d="M3 6h.01M3 12h.01M3 18h.01" />
+    </>
+  ),
+  fit: (
+    <>
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+      <rect x="9" y="9" width="6" height="6" rx="1" />
+    </>
+  ),
+  merge: (
+    <>
+      <path d="M4 6h5c3 0 3 12 6 12h5" />
+      <path d="M4 18h5c1.6 0 2.5-2.7 3.2-5.5M20 6h-5c-1.1 0-2 1-2.7 2.5" />
+      <path d="m17 15 3 3-3 3M17 3l3 3-3 3" />
+    </>
+  ),
+  split: (
+    <>
+      <path d="M5 6h4c2 0 3 12 5 12h5" />
+      <path d="M5 18h4c1 0 1.7-2.5 2.4-5.5M19 6h-5c-1 0-1.8 2-2.4 4.5" />
+      <path d="m17 15 3 3-3 3M17 3l3 3-3 3" />
+    </>
+  ),
+  transfer: (
+    <>
+      <path d="M4 8h15M16 5l3 3-3 3" />
+      <path d="M20 16H5M8 13l-3 3 3 3" />
+    </>
+  ),
+  broom: (
+    <>
+      <path d="m14 4 6 6M13 9l-8 8" />
+      <path d="M5 17c-1.5 0-2 1.4-2 3h11c0-1.6-.5-3-2-3H5Z" />
+    </>
+  ),
+  grip: (
+    <>
+      <circle cx="9" cy="6" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="6" r="1" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="18" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="18" r="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  signIn: (
+    <>
+      <path d="M14 5H5v14h9" />
+      <path d="M10 12h9M16 9l3 3-3 3" />
+    </>
+  ),
+  arrowUpRight: (
+    <>
+      <path d="M7 17 17 7" />
+      <path d="M9 7h8v8" />
+    </>
+  ),
 } as const
 
 export type AppIconName = keyof typeof ICON_PATHS

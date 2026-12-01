@@ -36,6 +36,7 @@
   --accent-soft: rgba(184, 137, 43, 0.16);
   --success-soft: rgba(36, 122, 72, 0.12);
   --danger-soft: rgba(192, 57, 43, 0.12);
+  --warning-soft: rgba(199, 125, 10, 0.14);
   --info-soft: rgba(37, 99, 168, 0.12);
   --on-primary-soft: rgba(255, 255, 255, 0.16);
   --overlay-scrim: rgba(30, 30, 30, 0.42);
@@ -125,6 +126,30 @@
   --slate-soft: var(--surface-alt);
   --slate-badge: var(--surface-alt);
 
+  /* Table status aliases — shared by the floor plan and dashboard. */
+  --table-available: var(--success);
+  --table-occupied: var(--danger);
+  --table-reserved: var(--warning);
+  --table-cleaning: var(--info);
+  --table-available-soft: var(--success-soft);
+  --table-occupied-soft: var(--danger-soft);
+  --table-reserved-soft: var(--warning-soft);
+  --table-cleaning-soft: var(--info-soft);
+
+  /* Navigation rail — midnight charcoal with coral active state. */
+  --nav-bg: #111827;
+  --nav-bg-soft: #151d2c;
+  --nav-border: rgba(255, 255, 255, 0.09);
+  --nav-separator: rgba(255, 255, 255, 0.1);
+  --nav-icon: #94a3b8;
+  --nav-icon-hover: #f8fafc;
+  --nav-text: #f8fafc;
+  --nav-muted: #94a3b8;
+  --nav-hover: rgba(255, 255, 255, 0.07);
+  --nav-active: #f0786b;
+  --nav-active-hover: #ff8c80;
+  --nav-tooltip-bg: #0b1220;
+
   --sidebar-gradient: linear-gradient(180deg, var(--sidebar), var(--primary-hover));
   --topnav-gradient: linear-gradient(180deg, var(--sidebar), var(--primary-hover));
   --card-gradient: linear-gradient(158deg, var(--surface), var(--surface-alt));
@@ -203,6 +228,7 @@
   --accent-soft: rgba(234, 124, 105, 0.14);
   --success-soft: rgba(80, 209, 170, 0.14);
   --danger-soft: rgba(255, 124, 163, 0.14);
+  --warning-soft: rgba(255, 181, 114, 0.14);
   --info-soft: rgba(101, 176, 246, 0.14);
   --on-primary-soft: rgba(31, 29, 43, 0.14);
   --overlay-scrim: rgba(8, 7, 14, 0.6);

@@ -1,0 +1,476 @@
+import { recordAudit } from './audit-service'
+import { requirePermission, type AuthIdentity } from './auth-service'
+import { sqliteAdapter } from './database-adapter'
+import { AppError } from './error-handling'
+import { assertFeatureWritable } from './feature-service'
+import type { ActorContext } from './rbac-service'
+import type {
+  BillSplitRecord,
+  CustomerRecord,
+  DiningTableRecord,
+  OrderLineRecord,
+  ReservationRecord,
+  TableActivityRecord,
+  TableMergeRecord,
+  TableOrderRecord,
+  TableShape,
+  TableStatus,
+  TablesSnapshot,
+  ZoneRecord,
+} from './tables-types'
+
+interface ZoneRow {
+  id: number
+  key: string
+  name: string
+  description: string | null
+  sort_order: number
+}
+
+interface TableRow {
+  id: number
+  number: string
+  shape: TableShape
+  seats: number
+  zone_id: number
+  zone_name: string
+  zone_key: string
+  status: TableStatus
+  x: number
+  y: number
+  width: number
+  height: number
+  waiter_name: string | null
+  occupancy_started_at: string | null
+  active_reservation_id: number | null
+  notes: string | null
+}
+
+interface CustomerRow {
+  id: number
+  name: string
+  phone: string | null
+  email: string | null
+  notes: string | null
+}
+
+interface ReservationRow {
+  id: number
+  customer_id: number
+  customer_name: string
+  customer_phone: string | null
+  table_id: number | null
+  table_name: string | null
+  reservation_at: string
+  guests: number
+  status: ReservationRecord['status']
+  payment_status: string
+  notes: string | null
+}
+
+interface OrderLineRow {
+  id: number
+  order_id: number
+  name: string
+  unit_price: number
+  quantity: number
+  modifier: string | null
+  image_ref: string | null
+  sort_order: number
+}
+
+interface OrderRow {
+  id: number
+  order_no: string
+  table_id: number | null
+  table_name: string | null
+  customer_id: number | null
+  customer_name: string | null
+  reservation_id: number | null
+  order_type: string
+  status: TableOrderRecord['status']
+  payment_status: string
+  payment_method: string | null
+  cashier_name: string | null
+  discount_amount: number
+  service_charge: number
+  tax_amount: number
+  note: string | null
+  is_split: number
+  merged_into_order_id: number | null
+  created_at: string
+  completed_at: string | null
+}
+
+interface ActivityRow {
+  id: number
+  table_id: number
+  table_name: string | null
+  order_id: number | null
+  action: string
+  from_status: string | null
+  to_status: string | null
+  detail_json: string | null
+  created_at: string
+}
+
+interface SplitRow {
+  id: number
+  split_no: string
+  order_id: number
+  customer_label: string
+  amount: number
+  status: string
+  created_at: string
+}
+
+interface MergeRow {
+  id: number
+  merge_no: string
+  primary_table_id: number
+  order_id: number
+  status: string
+  created_at: string
+}
+
+export const TABLE_STATUSES: TableStatus[] = ['available', 'occupied', 'reserved', 'cleaning']
+export const TABLE_SHAPES: TableShape[] = ['round', 'square', 'rectangle']
+
+export function requireTablesActor(token: unknown, permission = 'tables.view'): AuthIdentity {
+  const actor = requirePermission(token, permission)
+  assertFeatureWritable('tables')
+  return actor
+}
+
+export function isActiveOrderStatus(status: string): boolean {
+  return status === 'new' || status === 'preparing' || status === 'ready'
+}
+
+export function getZone(zoneId: number): ZoneRow | undefined {
+  return sqliteAdapter.queryOne<ZoneRow>('SELECT * FROM zones WHERE id = ?', [zoneId])
+}
+
+export function getTableRow(tableId: number): TableRow | undefined {
+  return sqliteAdapter.queryOne<TableRow>(
+    `SELECT t.*, z.name AS zone_name, z.key AS zone_key
+       FROM dining_tables t JOIN zones z ON z.id = t.zone_id
+      WHERE t.id = ?`,
+    [tableId],
+  )
+}
+
+export function getTableRowByNumber(number: string): TableRow | undefined {
+  return sqliteAdapter.queryOne<TableRow>(
+    `SELECT t.*, z.name AS zone_name, z.key AS zone_key
+       FROM dining_tables t JOIN zones z ON z.id = t.zone_id
+      WHERE t.number = ?`,
+    [number],
+  )
+}
+
+export function getActiveOrderRow(tableId: number): OrderRow | undefined {
+  return sqliteAdapter.queryOne<OrderRow>(
+    `SELECT * FROM table_orders
+      WHERE table_id = ? AND status IN ('new', 'preparing', 'ready')
+      ORDER BY id DESC LIMIT 1`,
+    [tableId],
+  )
+}
+
+export function getOrderRow(orderId: number): OrderRow | undefined {
+  return sqliteAdapter.queryOne<OrderRow>('SELECT * FROM table_orders WHERE id = ?', [orderId])
+}
+
+export function assertTableNumberAvailable(number: string, excludeId?: number): void {
+  const existing = getTableRowByNumber(number)
+  if (existing && existing.id !== excludeId) {
+    throw new AppError('VALIDATION_ERROR', `Table ${number} already exists.`)
+  }
+}
+
+export function assertGeometry(input: {
+  x: number
+  y: number
+  width: number
+  height: number
+}): void {
+  if (
+    !Number.isFinite(input.x) ||
+    !Number.isFinite(input.y) ||
+    !Number.isFinite(input.width) ||
+    !Number.isFinite(input.height) ||
+    input.x < 0 ||
+    input.y < 0 ||
+    input.x > 1000 ||
+    input.y > 620 ||
+    input.width < 56 ||
+    input.width > 260 ||
+    input.height < 56 ||
+    input.height > 260
+  ) {
+    throw new AppError('VALIDATION_ERROR', 'Table position or size is outside the floor plan bounds.')
+  }
+}
+
+export function recordTableActivity(
+  tableId: number,
+  action: string,
+  fromStatus: string | null,
+  toStatus: string | null,
+  detail: Record<string, unknown> | null,
+  actor: ActorContext | null,
+  orderId: number | null = null,
+): void {
+  sqliteAdapter.execute(
+    `INSERT INTO table_activity
+      (table_id, order_id, actor_id, action, from_status, to_status, detail_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      tableId,
+      orderId,
+      actor?.userId ?? null,
+      action,
+      fromStatus,
+      toStatus,
+      detail === null ? null : JSON.stringify(detail),
+    ],
+  )
+  recordAudit({
+    userId: actor?.userId ?? null,
+    action: `tables.${action}`,
+    module: 'tables',
+    recordRef: `table:${tableId}`,
+    before: fromStatus === null ? undefined : { status: fromStatus },
+    after: toStatus === null ? detail : { status: toStatus, ...(detail ?? {}) },
+  })
+}
+
+export function toZone(row: ZoneRow): ZoneRecord {
+  return {
+    id: row.id,
+    key: row.key,
+    name: row.name,
+    description: row.description,
+    sortOrder: row.sort_order,
+  }
+}
+
+export function toTable(row: TableRow): DiningTableRecord {
+  return {
+    id: row.id,
+    number: row.number,
+    shape: row.shape,
+    seats: row.seats,
+    zoneId: row.zone_id,
+    zoneName: row.zone_name,
+    zoneKey: row.zone_key,
+    status: row.status,
+    x: row.x,
+    y: row.y,
+    width: row.width,
+    height: row.height,
+    waiterName: row.waiter_name,
+    occupancyStartedAt: row.occupancy_started_at,
+    activeReservationId: row.active_reservation_id,
+    notes: row.notes,
+  }
+}
+
+function toCustomer(row: CustomerRow): CustomerRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    email: row.email,
+    notes: row.notes,
+  }
+}
+
+function toReservation(row: ReservationRow): ReservationRecord {
+  return {
+    id: row.id,
+    customerId: row.customer_id,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    tableId: row.table_id,
+    tableName: row.table_name,
+    reservationAt: row.reservation_at,
+    guests: row.guests,
+    status: row.status,
+    paymentStatus: row.payment_status,
+    notes: row.notes,
+  }
+}
+
+function toOrderLine(row: OrderLineRow): OrderLineRecord {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    name: row.name,
+    unitPrice: row.unit_price,
+    quantity: row.quantity,
+    modifier: row.modifier,
+    imageRef: row.image_ref,
+    sortOrder: row.sort_order,
+  }
+}
+
+function toOrder(row: OrderRow, lines: OrderLineRecord[]): TableOrderRecord {
+  return {
+    id: row.id,
+    orderNo: row.order_no,
+    tableId: row.table_id,
+    tableName: row.table_name,
+    customerId: row.customer_id,
+    customerName: row.customer_name,
+    reservationId: row.reservation_id,
+    orderType: row.order_type,
+    status: row.status,
+    paymentStatus: row.payment_status,
+    paymentMethod: row.payment_method,
+    cashierName: row.cashier_name,
+    discountAmount: row.discount_amount,
+    serviceCharge: row.service_charge,
+    taxAmount: row.tax_amount,
+    note: row.note,
+    isSplit: row.is_split === 1,
+    mergedIntoOrderId: row.merged_into_order_id,
+    createdAt: row.created_at,
+    completedAt: row.completed_at,
+    lines,
+  }
+}
+
+function toActivity(row: ActivityRow): TableActivityRecord {
+  let detail: Record<string, unknown> | null = null
+  if (row.detail_json) {
+    try {
+      const parsed: unknown = JSON.parse(row.detail_json)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        detail = parsed as Record<string, unknown>
+      }
+    } catch {
+      detail = null
+    }
+  }
+  return {
+    id: row.id,
+    tableId: row.table_id,
+    tableName: row.table_name,
+    orderId: row.order_id,
+    action: row.action,
+    fromStatus: row.from_status,
+    toStatus: row.to_status,
+    detail,
+    createdAt: row.created_at,
+  }
+}
+
+function toSplit(row: SplitRow): BillSplitRecord {
+  return {
+    id: row.id,
+    splitNo: row.split_no,
+    orderId: row.order_id,
+    customerLabel: row.customer_label,
+    amount: row.amount,
+    status: row.status,
+    createdAt: row.created_at,
+  }
+}
+
+function toMerge(row: MergeRow, tableIds: number[]): TableMergeRecord {
+  return {
+    id: row.id,
+    mergeNo: row.merge_no,
+    primaryTableId: row.primary_table_id,
+    orderId: row.order_id,
+    status: row.status,
+    tableIds,
+    createdAt: row.created_at,
+  }
+}
+
+export function readSnapshot(): TablesSnapshot {
+  const zones = sqliteAdapter.query<ZoneRow>('SELECT * FROM zones ORDER BY sort_order, id').map(toZone)
+  const tables = sqliteAdapter
+    .query<TableRow>(
+      `SELECT t.*, z.name AS zone_name, z.key AS zone_key
+         FROM dining_tables t JOIN zones z ON z.id = t.zone_id
+        WHERE t.is_active = 1
+        ORDER BY z.sort_order, t.number`,
+    )
+    .map(toTable)
+  const customers = sqliteAdapter
+    .query<CustomerRow>('SELECT id, name, phone, email, notes FROM customers ORDER BY name')
+    .map(toCustomer)
+  const reservations = sqliteAdapter
+    .query<ReservationRow>(
+      `SELECT r.*, c.name AS customer_name, c.phone AS customer_phone, t.number AS table_name
+         FROM reservations r
+         JOIN customers c ON c.id = r.customer_id
+         LEFT JOIN dining_tables t ON t.id = r.table_id
+        ORDER BY r.reservation_at DESC, r.id DESC`,
+    )
+    .map(toReservation)
+  const lineRows = sqliteAdapter
+    .query<OrderLineRow>('SELECT * FROM order_lines ORDER BY order_id, sort_order, id')
+    .map(toOrderLine)
+  const linesByOrder = new Map<number, OrderLineRecord[]>()
+  for (const line of lineRows) {
+    const current = linesByOrder.get(line.orderId) ?? []
+    current.push(line)
+    linesByOrder.set(line.orderId, current)
+  }
+  const orders = sqliteAdapter
+    .query<OrderRow>(
+      `SELECT o.*, t.number AS table_name, c.name AS customer_name
+         FROM table_orders o
+         LEFT JOIN dining_tables t ON t.id = o.table_id
+         LEFT JOIN customers c ON c.id = o.customer_id
+        ORDER BY o.created_at DESC, o.id DESC`,
+    )
+    .map((row) => toOrder(row, linesByOrder.get(row.id) ?? []))
+  const activities = sqliteAdapter
+    .query<ActivityRow>(
+      `SELECT a.*, t.number AS table_name
+         FROM table_activity a JOIN dining_tables t ON t.id = a.table_id
+        ORDER BY a.created_at DESC, a.id DESC`,
+    )
+    .map(toActivity)
+  const splits = sqliteAdapter.query<SplitRow>('SELECT * FROM bill_splits ORDER BY id DESC').map(toSplit)
+  const mergeRows = sqliteAdapter.query<MergeRow>('SELECT * FROM table_merges ORDER BY id DESC')
+  const mergeMemberRows = sqliteAdapter.query<{ merge_id: number; table_id: number }>(
+    'SELECT merge_id, table_id FROM table_merge_members ORDER BY id',
+  )
+  const membersByMerge = new Map<number, number[]>()
+  for (const member of mergeMemberRows) {
+    const current = membersByMerge.get(member.merge_id) ?? []
+    current.push(member.table_id)
+    membersByMerge.set(member.merge_id, current)
+  }
+  const merges = mergeRows.map((row) => toMerge(row, membersByMerge.get(row.id) ?? []))
+
+  const today = new Date().toISOString().slice(0, 10)
+  return {
+    zones,
+    tables,
+    customers,
+    reservations,
+    orders,
+    activities,
+    splits,
+    merges,
+    summary: {
+      total: tables.length,
+      available: tables.filter((table) => table.status === 'available').length,
+      occupied: tables.filter((table) => table.status === 'occupied').length,
+      reserved: tables.filter((table) => table.status === 'reserved').length,
+      cleaning: tables.filter((table) => table.status === 'cleaning').length,
+      activeOrders: orders.filter((order) => isActiveOrderStatus(order.status)).length,
+      upcomingReservations: reservations.filter(
+        (reservation) =>
+          reservation.status === 'upcoming' && reservation.reservationAt.slice(0, 10) === today,
+      ).length,
+    },
+  }
+}

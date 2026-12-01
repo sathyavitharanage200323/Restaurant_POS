@@ -1,32 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import { AppIcon } from '../../../components/common/AppIcon'
 import { ThemeToggle } from '../../../components/common/ThemeToggle'
 import type { AuthIdentity } from '../../../types/electron-api'
 import { settingString } from '../hooks/useAppSettings'
+import { SEARCH_ITEMS } from '../navigation'
 
 interface TopNavigationProps {
   collapsed: boolean
   onToggleSidebar: () => void
+  mobileNavOpen: boolean
+  onToggleMobileNav: () => void
   identity: AuthIdentity | null
   settings: Record<string, unknown>
   multiBranchEnabled: boolean
   onLogout: () => void
+  onSignIn: () => void
 }
 
 type OpenPanel = 'branch' | 'notifications' | 'profile' | 'search' | null
 
 const BRANCHES = ['Main Branch', 'Colombo Fort Branch', 'Kandy Branch']
-
-const SEARCH_SUGGESTIONS = [
-  'POS Billing',
-  'Orders',
-  'Tables & Floor Plan',
-  'Kitchen KOT',
-  'Menu Management',
-  'Inventory',
-  'Reports & Analytics',
-]
 
 const NOTIFICATIONS = [
   { title: 'Low stock: Chicken', detail: '2.4 kg remaining · demo alert', time: '2m ago' },
@@ -53,11 +48,15 @@ function initials(name: string): string {
 export function TopNavigation({
   collapsed,
   onToggleSidebar,
+  mobileNavOpen,
+  onToggleMobileNav,
   identity,
   settings,
   multiBranchEnabled,
   onLogout,
+  onSignIn,
 }: TopNavigationProps) {
+  const navigate = useNavigate()
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
   const [branchOverride, setBranchOverride] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -70,8 +69,8 @@ export function TopNavigation({
   const branch = branchOverride ?? settingString(settings, 'branch.name', 'Main Branch')
   const terminalId = settingString(settings, 'terminal.id', 'TERM-01')
   const userName = identity?.fullName ?? 'Demo User'
-  const matchedSuggestions = SEARCH_SUGGESTIONS.filter((item) =>
-    item.toLowerCase().includes(query.trim().toLowerCase()),
+  const matchedSuggestions = SEARCH_ITEMS.filter((item) =>
+    item.label.toLowerCase().includes(query.trim().toLowerCase()),
   )
 
   useEffect(() => {
@@ -121,7 +120,18 @@ export function TopNavigation({
     <header className="shell-topnav" ref={rootRef}>
       <button
         type="button"
-        className="shell-top-icon-button"
+        className="shell-top-icon-button shell-mobile-nav-button"
+        onClick={onToggleMobileNav}
+        aria-expanded={mobileNavOpen}
+        aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
+        title={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
+      >
+        <AppIcon name={mobileNavOpen ? 'close' : 'list'} size={17} />
+      </button>
+
+      <button
+        type="button"
+        className="shell-top-icon-button shell-desktop-collapse-button"
         onClick={onToggleSidebar}
         aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -198,9 +208,16 @@ export function TopNavigation({
             </span>
             {matchedSuggestions.length > 0 ? (
               matchedSuggestions.map((suggestion) => (
-                <button key={suggestion} type="button" onClick={() => setOpenPanel(null)}>
+                <button
+                  key={suggestion.key}
+                  type="button"
+                  onClick={() => {
+                    navigate(suggestion.path)
+                    setOpenPanel(null)
+                  }}
+                >
                   <AppIcon name="search" size={14} />
-                  {suggestion}
+                  {suggestion.label}
                 </button>
               ))
             ) : (
@@ -293,7 +310,10 @@ export function TopNavigation({
                   Sign out
                 </button>
               ) : (
-                <span className="shell-dropdown-empty">Preview access only</span>
+                <button type="button" onClick={onSignIn}>
+                  <AppIcon name="signIn" size={14} />
+                  Sign in to manage
+                </button>
               )}
             </div>
           ) : null}

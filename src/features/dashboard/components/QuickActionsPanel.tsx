@@ -41,35 +41,16 @@ const ACTIONS: QuickAction[] = [
     icon: 'tables',
     featureKey: 'tables',
     permission: 'tables.view',
-    view: 'coming-soon',
-    module: 'Tables & Floor Plan',
+    view: 'tables',
   },
   {
-    key: 'menu',
-    label: 'Manage Menu',
-    icon: 'menu',
-    featureKey: 'menu_management',
-    permission: 'menu.view',
-    view: 'coming-soon',
-    module: 'Menu Management',
-  },
-  {
-    key: 'cash',
-    label: 'Cash Management',
-    icon: 'cash',
-    featureKey: 'cash_management',
-    permission: 'cash.view',
-    view: 'coming-soon',
-    module: 'Cash Management',
-  },
-  {
-    key: 'reports',
-    label: 'View Reports',
-    icon: 'reports',
-    featureKey: 'reports_analytics',
-    permission: 'reports.view',
-    view: 'coming-soon',
-    module: 'Reports & Analytics',
+    key: 'reservations',
+    label: 'Reservations',
+    icon: 'calendar',
+    featureKey: 'tables',
+    permission: 'tables.view',
+    view: 'tables',
+    module: 'reservations',
   },
 ]
 
@@ -89,7 +70,7 @@ export function QuickActionsPanel({
           <h2>Quick Actions</h2>
           <span>Jump to your most-used modules</span>
         </div>
-        <DemoBadge label="Navigation" title="Implemented actions open directly; others show Coming Soon." />
+        <DemoBadge label="Navigation" title="Actions open the existing POS, orders and tables pages." />
       </header>
 
       <div className="dash-quick-grid">
@@ -99,7 +80,7 @@ export function QuickActionsPanel({
             type="button"
             className="dash-quick-action"
             onClick={() => onNavigate(action.view, action.module)}
-            title={action.module ? `${action.label} — Coming Soon` : action.label}
+            title={action.label}
           >
             <AppIcon name={action.icon} size={19} />
             <span>{action.label}</span>
