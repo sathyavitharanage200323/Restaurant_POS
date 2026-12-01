@@ -91,11 +91,11 @@ export const DEMO_SALES: Record<DateRangeKey, SalesPoint[]> = {
 }
 
 export const DEMO_ORDER_STATUS: OrderStatusSlice[] = [
-  { key: 'new', label: 'New Orders', value: 18, color: '#BE985A' },
-  { key: 'preparing', label: 'Preparing', value: 12, color: '#D7B77F' },
-  { key: 'ready', label: 'Ready', value: 7, color: '#93AEA5' },
-  { key: 'completed', label: 'Completed', value: 296, color: '#4D626C' },
-  { key: 'cancelled', label: 'Cancelled', value: 15, color: '#78909B' },
+  { key: 'new', label: 'New Orders', value: 18, color: 'var(--chart-1)' },
+  { key: 'preparing', label: 'Preparing', value: 12, color: 'var(--chart-2)' },
+  { key: 'ready', label: 'Ready', value: 7, color: 'var(--chart-3)' },
+  { key: 'completed', label: 'Completed', value: 296, color: 'var(--chart-4)' },
+  { key: 'cancelled', label: 'Cancelled', value: 15, color: 'var(--chart-5)' },
 ]
 
 export const DEMO_TOP_SELLING: TopSellingItem[] = [
@@ -142,9 +142,9 @@ export const DEMO_TOP_SELLING: TopSellingItem[] = [
 ]
 
 export const DEMO_PAYMENTS: PaymentSlice[] = [
-  { key: 'cash', label: 'Cash', amount: 72761, percent: 58, color: '#BE985A' },
-  { key: 'card', label: 'Card', amount: 30108, percent: 24, color: '#93AEA5' },
-  { key: 'lanka-qr', label: 'LankaQR', amount: 22581, percent: 18, color: '#4D626C' },
+  { key: 'cash', label: 'Cash', amount: 72761, percent: 58, color: 'var(--chart-1)' },
+  { key: 'card', label: 'Card', amount: 30108, percent: 24, color: 'var(--chart-2)' },
+  { key: 'lanka-qr', label: 'LankaQR', amount: 22581, percent: 18, color: 'var(--chart-4)' },
 ]
 
 export const DEMO_TABLE_STATUS: TableStatus = {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { AppIcon } from '../../../components/common/AppIcon'
+import { ThemeToggle } from '../../../components/common/ThemeToggle'
 import type { AuthIdentity } from '../../../types/electron-api'
 import { settingString } from '../hooks/useAppSettings'
 
@@ -86,7 +87,12 @@ export function TopNavigation({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      const isPosView = Boolean(document.querySelector('.shell-app.has-pos-view'))
+      if (
+        !isPosView &&
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === 'k'
+      ) {
         event.preventDefault()
         setOpenPanel('search')
         window.setTimeout(() => searchRef.current?.focus(), 0)
@@ -125,7 +131,7 @@ export function TopNavigation({
 
       <div className="shell-top-brand">
         <span className="shell-top-brand-mark">
-          <AppIcon name="brand" size={17} />
+          <AppIcon name="brand" size={18} />
         </span>
         <div>
           <strong>{restaurantName}</strong>
@@ -159,7 +165,7 @@ export function TopNavigation({
                       setOpenPanel(null)
                     }}
                   >
-                    <AppIcon name="store" size={13} />
+                    <AppIcon name="store" size={14} />
                     {option}
                   </button>
                 ))}
@@ -193,7 +199,7 @@ export function TopNavigation({
             {matchedSuggestions.length > 0 ? (
               matchedSuggestions.map((suggestion) => (
                 <button key={suggestion} type="button" onClick={() => setOpenPanel(null)}>
-                  <AppIcon name="search" size={13} />
+                  <AppIcon name="search" size={14} />
                   {suggestion}
                 </button>
               ))
@@ -206,24 +212,25 @@ export function TopNavigation({
 
       <div className="shell-top-statuses">
         <span className={`shell-status-pill${online ? ' is-connected' : ''}`} title="Network status">
-          <AppIcon name="activity" size={13} />
+          <AppIcon name="activity" size={14} />
           {online ? 'Live' : 'Offline'}
         </span>
         <span className="shell-status-pill" title={`POS terminal ${terminalId}`}>
-          <AppIcon name="pos" size={13} />
+          <AppIcon name="pos" size={14} />
           {terminalId}
         </span>
         <span className="shell-status-pill is-connected" title="Demo KDS status">
-          <AppIcon name="wifi" size={13} />
+          <AppIcon name="wifi" size={14} />
           KDS
         </span>
         <span className="shell-status-pill is-connected" title="Demo printer status">
-          <AppIcon name="printer" size={13} />
+          <AppIcon name="printer" size={14} />
           Printer
         </span>
       </div>
 
       <div className="shell-top-actions">
+        <ThemeToggle />
         <button
           type="button"
           className="shell-top-icon-button has-badge"
@@ -282,7 +289,7 @@ export function TopNavigation({
               </div>
               {identity ? (
                 <button type="button" onClick={onLogout}>
-                  <AppIcon name="logout" size={13} />
+                  <AppIcon name="logout" size={14} />
                   Sign out
                 </button>
               ) : (

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 
 import {
-  BottomCategoryBar,
   BillSummary,
-  CategoryFilters,
   CurrentLedger,
+  FilterRail,
   MenuSearch,
   OrderTypeSelector,
   POSStatusBar,
@@ -28,6 +27,7 @@ export function POSPage() {
   const ui = usePosUi()
   const searchRef = useRef<HTMLInputElement>(null)
   const setOrderType = ui.setOrderType
+  const addQuickServe = order.addQuickServe
 
   const filteredProducts = useMemo(() => {
     const query = ui.search.trim().toLowerCase()
@@ -72,39 +72,52 @@ export function POSPage() {
       } else if (event.key === 'F3') {
         event.preventDefault()
         setOrderType('delivery')
+      } else if (event.key === 'F4') {
+        event.preventDefault()
+        setOrderType('express-bar')
+      } else if (event.key === 'F5' || event.key === 'F6' || event.key === 'F7' || event.key === 'F8') {
+        const item = QUICK_SERVE_ITEMS.find((quickItem) => quickItem.shortcut === event.key)
+        if (item) {
+          event.preventDefault()
+          addQuickServe(item)
+        }
       }
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [setOrderType])
+  }, [addQuickServe, setOrderType])
 
   return (
     <div className="pos-shell">
       <POSSidebar active={ui.sidebar} onChange={ui.setSidebar} />
 
       <div className="pos-app">
-        <POSTopBar />
+        <header className="pos-command-header">
+          <POSTopBar />
+          <OrderTypeSelector value={ui.orderType} onChange={ui.setOrderType} />
+          <MenuSearch
+            value={ui.search}
+            onChange={ui.setSearch}
+            voiceActive={ui.voiceActive}
+            onVoiceToggle={() => ui.setVoiceActive((current) => !current)}
+            inputRef={searchRef}
+          />
+        </header>
 
         <div className="pos-workspace">
           <main className="pos-menu-pane">
-            <div className="menu-control-stack">
-              <OrderTypeSelector value={ui.orderType} onChange={ui.setOrderType} />
-              <MenuSearch
-                value={ui.search}
-                onChange={ui.setSearch}
-                voiceActive={ui.voiceActive}
-                onVoiceToggle={() => ui.setVoiceActive((current) => !current)}
-                inputRef={searchRef}
-              />
-              {ui.showFilters ? (
-                <CategoryFilters
-                  chips={FILTER_CHIPS}
-                  activeChip={ui.activeChip}
-                  onChange={ui.setActiveChip}
-                />
-              ) : null}
-            </div>
+            <FilterRail
+              categories={CATEGORIES}
+              activeCategory={ui.category}
+              onCategoryChange={ui.setCategory}
+              chips={FILTER_CHIPS}
+              activeChip={ui.activeChip}
+              onChipChange={ui.setActiveChip}
+              showChips={ui.showFilters}
+              onToggleChips={() => ui.setShowFilters((current) => !current)}
+              itemCount={filteredProducts.length}
+            />
 
             <ProductGrid products={filteredProducts} onAdd={order.addProduct} />
             <QuickServe items={QUICK_SERVE_ITEMS} onAdd={order.addQuickServe} />
@@ -128,17 +141,7 @@ export function POSPage() {
           </aside>
         </div>
 
-        <div className="pos-bottom-bar">
-          <BottomCategoryBar
-            categories={CATEGORIES}
-            active={ui.category}
-            onSelect={ui.setCategory}
-            itemCount={filteredProducts.length}
-            filterActive={ui.showFilters}
-            onFilter={() => ui.setShowFilters((current) => !current)}
-          />
-          <POSStatusBar sessionId="SES-2409-01" bufferCount={0} />
-        </div>
+        <POSStatusBar sessionId="SES-2409-01" bufferCount={0} />
       </div>
     </div>
   )

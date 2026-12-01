@@ -28,7 +28,7 @@ export function AppSidebar({
     <aside className={`shell-sidebar${collapsed ? ' is-collapsed' : ''}`}>
       <div className="shell-sidebar-header">
         <div className="shell-brand-mark" title="LankaServe RMS">
-          <AppIcon name="brand" size={22} />
+          <AppIcon name="brand" size={18} />
         </div>
         {!collapsed ? (
           <div className="shell-brand-copy">
@@ -79,12 +79,13 @@ export function AppSidebar({
                       <button
                         key={item.key}
                         type="button"
+                        data-nav-key={item.key}
                         className={`shell-nav-item${active ? ' is-active' : ''}`}
                         onClick={() => onNavigate(item.view, item.module)}
                         aria-current={active ? 'page' : undefined}
-                        title={collapsed ? item.label : undefined}
+                        title={item.label}
                       >
-                        <AppIcon name={item.icon} size={17} />
+                        <AppIcon name={item.icon} size={18} />
                         <span className="shell-nav-label">{item.label}</span>
                         {item.badge ? <span className="shell-nav-badge">{item.badge}</span> : null}
                       </button>

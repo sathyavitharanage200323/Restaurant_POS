@@ -44,7 +44,7 @@ export function DonutChart({
               cy="66"
               r={RADIUS}
               fill="none"
-              stroke={slice.color}
+              style={{ stroke: slice.color }}
               strokeWidth="14"
               strokeDasharray={`${Math.max(length - 2, 0)} ${CIRCUMFERENCE - Math.max(length - 2, 0)}`}
               strokeDashoffset={dashOffset}

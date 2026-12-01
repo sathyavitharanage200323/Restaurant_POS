@@ -1,5 +1,6 @@
 import { formatLkr } from '../../../utils/currency'
 import type { QuickServeItem } from '../types'
+import { FoodImage } from './FoodImage'
 import { PosIcon } from './PosIcon'
 
 interface QuickServeProps {
@@ -27,7 +28,7 @@ export function QuickServe({ items, onAdd }: QuickServeProps) {
             onClick={() => onAdd(item)}
             title={`Add ${item.name}`}
           >
-            <img src={item.image} alt="" />
+            <FoodImage className="quick-serve-image" src={item.image} alt={item.name} />
             <span className="quick-serve-copy">
               <strong>{item.name}</strong>
               <small>{formatLkr(item.price)}</small>

@@ -4,6 +4,13 @@ export type PaymentMethodKey = 'cash' | 'lanka-qr' | 'card'
 
 export type CategoryKey =
   | 'all'
+  | 'hot-dishes'
+  | 'cold-dishes'
+  | 'soup'
+  | 'grill'
+  | 'appetizer'
+  | 'dessert'
+  /* Legacy keys stay available so existing filters and quick items keep working. */
   | 'fried-rice-kottu'
   | 'rice-curry'
   | 'breads'

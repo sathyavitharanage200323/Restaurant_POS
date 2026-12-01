@@ -49,7 +49,7 @@ export function BillSummary({ totals }: BillSummaryProps) {
         value={`- ${formatLkr(totals.loyaltyReward)}`}
         tone="discount"
       />
-      <SummaryRow label="Payable Total" value={formatLkr(totals.payable)} tone="total" />
+      <SummaryRow label="Total" value={formatLkr(totals.payable)} tone="total" />
     </section>
   )
 }

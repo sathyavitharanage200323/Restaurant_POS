@@ -20,13 +20,13 @@ export function MenuSearch({
   return (
     <div className="menu-search-row">
       <label className="menu-search">
-        <PosIcon name="search" size={17} />
+        <PosIcon name="search" size={18} />
         <input
           ref={inputRef}
           type="search"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Type item code, dish name, or shortcut tag..."
+          placeholder="Search dish, item code or shortcut..."
           aria-label="Search menu items"
         />
         <kbd>Ctrl K</kbd>

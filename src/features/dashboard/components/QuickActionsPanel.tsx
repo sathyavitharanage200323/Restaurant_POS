@@ -33,8 +33,7 @@ const ACTIONS: QuickAction[] = [
     icon: 'orders',
     featureKey: 'orders',
     permission: 'orders.view',
-    view: 'coming-soon',
-    module: 'Orders',
+    view: 'orders',
   },
   {
     key: 'tables',
