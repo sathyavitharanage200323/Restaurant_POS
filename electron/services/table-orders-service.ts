@@ -1,0 +1,563 @@
+import { sqliteAdapter } from './database-adapter'
+import { AppError } from './error-handling'
+import {
+  getActiveOrderRow,
+  getTableRow,
+  isActiveOrderStatus,
+  readSnapshot,
+  recordTableActivity,
+  requireTablesActor,
+} from './tables-shared'
+import type {
+  OrderStatus,
+  SplitInput,
+  TableOrderRecord,
+  TablesSnapshot,
+} from './tables-types'
+
+interface OrderRow {
+  id: number
+  order_no: string
+  table_id: number | null
+  customer_id: number | null
+  reservation_id: number | null
+  status: OrderStatus
+  payment_status: string
+  is_split: number
+  merged_into_order_id: number | null
+}
+
+interface LineRow {
+  id: number
+  order_id: number
+  name: string
+  unit_price: number
+  quantity: number
+  modifier: string | null
+  image_ref: string | null
+  sort_order: number
+}
+
+function objectInput(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new AppError('VALIDATION_ERROR', `${label} must be an object.`)
+  }
+  return value as Record<string, unknown>
+}
+
+function integer(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    throw new AppError('VALIDATION_ERROR', `${label} must be a whole number.`)
+  }
+  return value
+}
+
+function optionalInteger(value: unknown, label: string): number | null {
+  if (value === null || value === undefined || value === '') return null
+  return integer(value, label)
+}
+
+function text(value: unknown, label: string, required = true): string {
+  if (typeof value !== 'string') {
+    if (!required && (value === null || value === undefined)) return ''
+    throw new AppError('VALIDATION_ERROR', `${label} must be text.`)
+  }
+  const trimmed = value.trim()
+  if (required && trimmed.length === 0) {
+    throw new AppError('VALIDATION_ERROR', `${label} is required.`)
+  }
+  return trimmed
+}
+
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function getOrderRecord(orderId: number): TableOrderRecord | undefined {
+  return readSnapshot().orders.find((order) => order.id === orderId)
+}
+
+function nextOrderNo(): string {
+  const row = sqliteAdapter.queryOne<{ next: number }>(
+    `SELECT COALESCE(MAX(id), 0) + 1 AS next FROM table_orders`,
+  )!
+  return `LS-T${String(row.next).padStart(3, '0')}`
+}
+
+function getRawOrder(orderId: number): OrderRow | undefined {
+  return sqliteAdapter.queryOne<OrderRow>(
+    `SELECT id, order_no, table_id, customer_id, reservation_id, status, payment_status,
+            is_split, merged_into_order_id
+       FROM table_orders WHERE id = ?`,
+    [orderId],
+  )
+}
+
+function assertActiveOrder(order: OrderRow | undefined): OrderRow {
+  if (!order) throw new AppError('NOT_FOUND', 'Order was not found.')
+  if (!isActiveOrderStatus(order.status)) {
+    throw new AppError('VALIDATION_ERROR', 'This order is no longer active.')
+  }
+  if (order.merged_into_order_id !== null) {
+    throw new AppError('VALIDATION_ERROR', 'This order was merged into another order.')
+  }
+  return order
+}
+
+function parseSplitInput(value: unknown): SplitInput[] {
+  if (!Array.isArray(value) || value.length < 2 || value.length > 6) {
+    throw new AppError('VALIDATION_ERROR', 'Choose between 2 and 6 bills.')
+  }
+  return value.map((entry) => {
+    const input = objectInput(entry, 'Bill split')
+    if (!Array.isArray(input.lines) || input.lines.length === 0) {
+      throw new AppError('VALIDATION_ERROR', 'Each bill must include at least one item.')
+    }
+    return {
+      customerLabel: text(input.customerLabel, 'Bill name'),
+      lines: input.lines.map((lineValue) => {
+        const line = objectInput(lineValue, 'Split line')
+        return {
+          lineId: integer(line.lineId, 'Line id'),
+          quantity: integer(line.quantity, 'Quantity'),
+        }
+      }),
+    }
+  })
+}
+
+export function getTableOrdersSnapshot(token: unknown): TablesSnapshot {
+  requireTablesActor(token, 'tables.view')
+  return readSnapshot()
+}
+
+export function openTableOrder(token: unknown, value: unknown): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const input = objectInput(value, 'Order')
+  const tableId = integer(input.tableId, 'Table id')
+  const customerId = optionalInteger(input.customerId, 'Customer id')
+  const reservationId = optionalInteger(input.reservationId, 'Reservation id')
+  const note = text(input.note, 'Note', false) || null
+
+  return sqliteAdapter.transaction(() => {
+    const table = getTableRow(tableId)
+    if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+    if (getActiveOrderRow(tableId)) {
+      throw new AppError('VALIDATION_ERROR', `${table.number} already has an active order.`)
+    }
+    if (table.status !== 'available' && table.status !== 'reserved' && table.status !== 'occupied') {
+      throw new AppError('VALIDATION_ERROR', `${table.number} cannot open an order in its current state.`)
+    }
+    if (customerId !== null) {
+      const customer = sqliteAdapter.queryOne<{ id: number }>('SELECT id FROM customers WHERE id = ?', [
+        customerId,
+      ])
+      if (!customer) throw new AppError('NOT_FOUND', 'Customer was not found.')
+    }
+
+    const orderNo = nextOrderNo()
+    const created = sqliteAdapter.execute(
+      `INSERT INTO table_orders
+        (order_no, table_id, customer_id, reservation_id, order_type, status, payment_status, cashier_name, note)
+       VALUES (?, ?, ?, ?, 'dine_in', 'new', 'unpaid', ?, ?)`,
+      [orderNo, tableId, customerId, reservationId, actor.fullName || null, note],
+    )
+    sqliteAdapter.execute(
+      `UPDATE dining_tables
+          SET status = 'occupied', occupancy_started_at = datetime('now'), updated_at = datetime('now')
+        WHERE id = ?`,
+      [tableId],
+    )
+    if (reservationId !== null) {
+      sqliteAdapter.execute(
+        `UPDATE reservations SET status = 'seated', updated_at = datetime('now') WHERE id = ?`,
+        [reservationId],
+      )
+    }
+    recordTableActivity(
+      tableId,
+      'order_opened',
+      table.status,
+      'occupied',
+      { orderNo },
+      actor,
+      created.lastInsertRowid,
+    )
+    return getOrderRecord(created.lastInsertRowid)!
+  })
+}
+
+const STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  new: ['preparing', 'ready', 'completed', 'cancelled'],
+  preparing: ['ready', 'completed', 'cancelled'],
+  ready: ['completed', 'cancelled'],
+  completed: ['refunded'],
+  cancelled: [],
+  refunded: [],
+  merged: [],
+}
+
+export function advanceOrderStatus(token: unknown, orderIdValue: unknown, nextValue: unknown): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const orderId = integer(orderIdValue, 'Order id')
+  const next = text(nextValue, 'Order status').toLowerCase() as OrderStatus
+  return sqliteAdapter.transaction(() => {
+    const order = assertActiveOrder(getRawOrder(orderId))
+    if (!STATUS_TRANSITIONS[order.status].includes(next)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Cannot move an order from ${order.status} to ${next}.`,
+      )
+    }
+    const closes = next === 'completed' || next === 'cancelled' || next === 'refunded'
+    sqliteAdapter.execute(
+      `UPDATE table_orders
+          SET status = ?,
+              payment_status = CASE WHEN ? = 'completed' THEN 'paid' ELSE payment_status END,
+              updated_at = datetime('now'),
+              completed_at = CASE WHEN ? IN ('completed', 'cancelled', 'refunded') THEN datetime('now') ELSE NULL END
+        WHERE id = ?`,
+      [next, next, next, orderId],
+    )
+    if (closes && order.table_id !== null) {
+      const table = getTableRow(order.table_id)
+      if (table && table.status === 'occupied' && !getActiveOrderRow(table.id)) {
+        sqliteAdapter.execute(
+          `UPDATE dining_tables
+              SET status = 'cleaning', occupancy_started_at = NULL, updated_at = datetime('now')
+            WHERE id = ?`,
+          [table.id],
+        )
+        recordTableActivity(
+          table.id,
+          'order_closed',
+          'occupied',
+          'cleaning',
+          { orderNo: order.order_no, status: next },
+          actor,
+          orderId,
+        )
+      }
+    }
+    if (closes && order.reservation_id !== null) {
+      sqliteAdapter.execute(
+        `UPDATE reservations SET status = ?, updated_at = datetime('now') WHERE id = ?`,
+        [next === 'cancelled' ? 'cancelled' : 'completed', order.reservation_id],
+      )
+    }
+    return getOrderRecord(orderId)!
+  })
+}
+
+export function reopenOrder(token: unknown, orderIdValue: unknown): TableOrderRecord {
+  const actor = requireTablesActor(token, 'billing.reopen')
+  const orderId = integer(orderIdValue, 'Order id')
+  return sqliteAdapter.transaction(() => {
+    const order = getRawOrder(orderId)
+    if (!order) throw new AppError('NOT_FOUND', 'Order was not found.')
+    if (!['completed', 'refunded', 'cancelled'].includes(order.status)) {
+      throw new AppError('VALIDATION_ERROR', 'Only a closed order can be reopened.')
+    }
+    if (order.is_split === 1 || order.merged_into_order_id !== null) {
+      throw new AppError('VALIDATION_ERROR', 'Split and merged orders cannot be reopened.')
+    }
+    if (order.table_id === null) throw new AppError('VALIDATION_ERROR', 'This order has no table.')
+    const table = getTableRow(order.table_id)
+    if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+    if (getActiveOrderRow(table.id)) {
+      throw new AppError('VALIDATION_ERROR', `${table.number} already has an active order.`)
+    }
+    sqliteAdapter.execute(
+      `UPDATE table_orders
+          SET status = 'new', payment_status = 'unpaid', completed_at = NULL, updated_at = datetime('now')
+        WHERE id = ?`,
+      [orderId],
+    )
+    sqliteAdapter.execute(
+      `UPDATE dining_tables
+          SET status = 'occupied', occupancy_started_at = datetime('now'), updated_at = datetime('now')
+        WHERE id = ?`,
+      [table.id],
+    )
+    recordTableActivity(
+      table.id,
+      'order_reopened',
+      table.status,
+      'occupied',
+      { orderNo: order.order_no },
+      actor,
+      orderId,
+    )
+    return getOrderRecord(orderId)!
+  })
+}
+
+export function transferTable(token: unknown, sourceValue: unknown, destinationValue: unknown) {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const sourceId = integer(sourceValue, 'Source table id')
+  const destinationId = integer(destinationValue, 'Destination table id')
+  if (sourceId === destinationId) {
+    throw new AppError('VALIDATION_ERROR', 'Choose a different destination table.')
+  }
+  return sqliteAdapter.transaction(() => {
+    const source = getTableRow(sourceId)
+    const destination = getTableRow(destinationId)
+    if (!source || !destination) throw new AppError('NOT_FOUND', 'Table was not found.')
+    const order = getActiveOrderRow(sourceId)
+    if (!order) throw new AppError('VALIDATION_ERROR', `${source.number} has no active order.`)
+    if (getActiveOrderRow(destinationId)) {
+      throw new AppError('VALIDATION_ERROR', `${destination.number} already has an active order.`)
+    }
+    if (destination.status !== 'available') {
+      throw new AppError('VALIDATION_ERROR', `${destination.number} must be available for transfer.`)
+    }
+    if (destination.active_reservation_id !== null) {
+      throw new AppError('VALIDATION_ERROR', `${destination.number} has an active reservation.`)
+    }
+
+    sqliteAdapter.execute('UPDATE table_orders SET table_id = ?, updated_at = datetime(?) WHERE id = ?', [
+      destinationId,
+      'now',
+      order.id,
+    ])
+    if (order.reservation_id !== null) {
+      sqliteAdapter.execute('UPDATE reservations SET table_id = ?, updated_at = datetime(?) WHERE id = ?', [
+        destinationId,
+        'now',
+        order.reservation_id,
+      ])
+    }
+    sqliteAdapter.execute(
+      `UPDATE dining_tables
+          SET status = 'cleaning', occupancy_started_at = NULL, active_reservation_id = NULL,
+              updated_at = datetime('now')
+        WHERE id = ?`,
+      [sourceId],
+    )
+    sqliteAdapter.execute(
+      `UPDATE dining_tables
+          SET status = 'occupied', occupancy_started_at = datetime('now'),
+              active_reservation_id = ?, updated_at = datetime('now')
+        WHERE id = ?`,
+      [source.active_reservation_id, destinationId],
+    )
+    recordTableActivity(
+      sourceId,
+      'transfer_out',
+      'occupied',
+      'cleaning',
+      { orderNo: order.order_no, destination: destination.number },
+      actor,
+      order.id,
+    )
+    recordTableActivity(
+      destinationId,
+      'transfer_in',
+      'available',
+      'occupied',
+      { orderNo: order.order_no, source: source.number },
+      actor,
+      order.id,
+    )
+    return getOrderRecord(order.id)!
+  })
+}
+
+export function mergeTables(token: unknown, primaryValue: unknown, tableIdsValue: unknown): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const primaryId = integer(primaryValue, 'Primary table id')
+  if (!Array.isArray(tableIdsValue) || tableIdsValue.length < 1) {
+    throw new AppError('VALIDATION_ERROR', 'Select at least one table to merge.')
+  }
+  const tableIds = tableIdsValue.map((value) => integer(value, 'Table id'))
+  const uniqueIds = [...new Set([primaryId, ...tableIds])]
+  if (uniqueIds.length < 2) {
+    throw new AppError('VALIDATION_ERROR', 'Select at least two different tables.')
+  }
+
+  return sqliteAdapter.transaction(() => {
+    const orders = uniqueIds.map((tableId) => {
+      const table = getTableRow(tableId)
+      if (!table) throw new AppError('NOT_FOUND', 'A selected table was not found.')
+      const order = getActiveOrderRow(tableId)
+      if (!order) {
+        throw new AppError('VALIDATION_ERROR', `${table.number} does not have an active order.`)
+      }
+      if (order.is_split === 1 || order.merged_into_order_id !== null) {
+        throw new AppError('VALIDATION_ERROR', `${table.number} is already part of another split or merge.`)
+      }
+      return order
+    })
+
+    const lines = sqliteAdapter
+      .query<LineRow>(
+        `SELECT * FROM order_lines WHERE order_id IN (${uniqueIds.map(() => '?').join(', ')}) ORDER BY order_id, sort_order, id`,
+        orders.map((order) => order.id),
+      )
+      .map((line) => line)
+    if (lines.length === 0) {
+      throw new AppError('VALIDATION_ERROR', 'Selected orders have no items to merge.')
+    }
+
+    const orderNo = nextOrderNo()
+    const created = sqliteAdapter.execute(
+      `INSERT INTO table_orders
+        (order_no, table_id, order_type, status, payment_status, cashier_name,
+         discount_amount, service_charge, tax_amount, note)
+       VALUES (?, ?, 'dine_in', 'new', 'unpaid', ?, ?, ?, ?, ?)`,
+      [
+        orderNo,
+        primaryId,
+        actor.fullName || null,
+        round2(orders.reduce((sum, order) => sum + order.discount_amount, 0)),
+        round2(orders.reduce((sum, order) => sum + order.service_charge, 0)),
+        round2(orders.reduce((sum, order) => sum + order.tax_amount, 0)),
+        `Merged from ${orders.map((order) => order.order_no).join(', ')}`,
+      ],
+    )
+    const mergedOrderId = created.lastInsertRowid
+    let sortOrder = 1
+    for (const line of lines) {
+      sqliteAdapter.execute(
+        `INSERT INTO order_lines (order_id, name, unit_price, quantity, modifier, image_ref, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          mergedOrderId,
+          line.name,
+          line.unit_price,
+          line.quantity,
+          line.modifier,
+          line.image_ref,
+          sortOrder,
+        ],
+      )
+      sortOrder += 1
+    }
+    const mergeNo = `MG-${String(mergedOrderId).padStart(3, '0')}`
+    const merge = sqliteAdapter.execute(
+      `INSERT INTO table_merges (merge_no, primary_table_id, order_id, status) VALUES (?, ?, ?, 'active')`,
+      [mergeNo, primaryId, mergedOrderId],
+    )
+    for (const tableId of uniqueIds) {
+      sqliteAdapter.execute(
+        'INSERT INTO table_merge_members (merge_id, table_id) VALUES (?, ?)',
+        [merge.lastInsertRowid, tableId],
+      )
+    }
+    for (const order of orders) {
+      sqliteAdapter.execute(
+        `UPDATE table_orders
+            SET status = 'merged', merged_into_order_id = ?, payment_status = 'unpaid', updated_at = datetime('now')
+          WHERE id = ?`,
+        [mergedOrderId, order.id],
+      )
+    }
+    for (const tableId of uniqueIds) {
+      const table = getTableRow(tableId)!
+      recordTableActivity(
+        tableId,
+        'table_merged',
+        table.status,
+        'occupied',
+        { orderNo, mergeNo, tables: uniqueIds.length },
+        actor,
+        mergedOrderId,
+      )
+    }
+    return getOrderRecord(mergedOrderId)!
+  })
+}
+
+export function splitBill(token: unknown, orderIdValue: unknown, splitsValue: unknown) {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const orderId = integer(orderIdValue, 'Order id')
+  const splits = parseSplitInput(splitsValue)
+
+  return sqliteAdapter.transaction(() => {
+    const order = assertActiveOrder(getRawOrder(orderId))
+    if (order.is_split === 1) {
+      throw new AppError('VALIDATION_ERROR', 'This order has already been split.')
+    }
+    const lineRows = sqliteAdapter.query<LineRow>(
+      'SELECT * FROM order_lines WHERE order_id = ? ORDER BY sort_order, id',
+      [orderId],
+    )
+    const lineMap = new Map(lineRows.map((line) => [line.id, line]))
+    const allocated = new Map<number, number>()
+    let splitSubtotal = 0
+
+    for (const split of splits) {
+      for (const allocation of split.lines) {
+        const line = lineMap.get(allocation.lineId)
+        if (!line) throw new AppError('VALIDATION_ERROR', 'A split item does not belong to this order.')
+        if (allocation.quantity < 1 || allocation.quantity > line.quantity) {
+          throw new AppError('VALIDATION_ERROR', `Invalid quantity for ${line.name}.`)
+        }
+        allocated.set(allocation.lineId, (allocated.get(allocation.lineId) ?? 0) + allocation.quantity)
+        splitSubtotal += line.unit_price * allocation.quantity
+      }
+    }
+    for (const line of lineRows) {
+      if ((allocated.get(line.id) ?? 0) > line.quantity) {
+        throw new AppError('VALIDATION_ERROR', `Split quantity exceeds the ordered quantity of ${line.name}.`)
+      }
+    }
+    if (splitSubtotal <= 0) {
+      throw new AppError('VALIDATION_ERROR', 'Split bills must include chargeable items.')
+    }
+
+    const orderRecord = getOrderRecord(orderId)!
+    const extraTotal = round2(
+      orderRecord.serviceCharge + orderRecord.taxAmount - orderRecord.discountAmount,
+    )
+    const createdSplits: number[] = []
+    splits.forEach((split, index) => {
+      const splitLines = split.lines.map((allocation) => lineMap.get(allocation.lineId)!)
+      const subtotal = round2(
+        split.lines.reduce(
+          (sum, allocation) => sum + lineMap.get(allocation.lineId)!.unit_price * allocation.quantity,
+          0,
+        ),
+      )
+      const share = splitSubtotal > 0 ? subtotal / splitSubtotal : 0
+      const extras = round2(extraTotal * share)
+      const splitNo = `SP-${order.id}-${index + 1}`
+      const created = sqliteAdapter.execute(
+        `INSERT INTO bill_splits (split_no, order_id, customer_label, amount, status) VALUES (?, ?, ?, ?, 'draft')`,
+        [splitNo, orderId, split.customerLabel, round2(subtotal + extras)],
+      )
+      createdSplits.push(created.lastInsertRowid)
+      split.lines.forEach((allocation, lineIndex) => {
+        const line = splitLines[lineIndex]
+        sqliteAdapter.execute(
+          `INSERT INTO bill_split_lines (split_id, order_line_id, quantity, amount) VALUES (?, ?, ?, ?)`,
+          [
+            created.lastInsertRowid,
+            allocation.lineId,
+            allocation.quantity,
+            round2(line.unit_price * allocation.quantity),
+          ],
+        )
+      })
+    })
+
+    sqliteAdapter.execute('UPDATE table_orders SET is_split = 1, updated_at = datetime(?) WHERE id = ?', [
+      'now',
+      orderId,
+    ])
+    if (order.table_id !== null) {
+      const table = getTableRow(order.table_id)!
+      recordTableActivity(
+        table.id,
+        'bill_split',
+        table.status,
+        table.status,
+        { orderNo: order.order_no, bills: createdSplits.length },
+        actor,
+        orderId,
+      )
+    }
+    const allSplits = readSnapshot().splits
+    return createdSplits.map((id) => allSplits.find((split) => split.id === id)!)
+  })
+}

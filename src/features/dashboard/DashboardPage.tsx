@@ -87,14 +87,14 @@ export function DashboardPage({
 
       <section className="dash-detail-grid">
         <FeatureGate featureKey="tables" isEnabled={isEnabled}>
-          {permissions.includes('tables.view') ? <TableStatusPanel /> : null}
+          {permissions.includes('tables.view') ? (
+            <TableStatusPanel onNavigate={onNavigate} />
+          ) : null}
         </FeatureGate>
 
         <FeatureGate featureKey="inventory" isEnabled={isEnabled}>
           {permissions.includes('inventory.view') ? (
-            <LowStockAlerts
-              onViewAll={() => onNavigate('coming-soon', 'Inventory')}
-            />
+            <LowStockAlerts />
           ) : null}
         </FeatureGate>
 

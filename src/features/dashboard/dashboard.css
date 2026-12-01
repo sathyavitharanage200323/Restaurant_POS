@@ -738,24 +738,29 @@
   white-space: nowrap;
 }
 
+.dash-table-status:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .dash-table-status.is-total svg {
-  color: var(--gold-light);
+  color: var(--accent);
 }
 
 .dash-table-status.is-available svg {
-  color: var(--sage-light);
+  color: var(--table-available);
 }
 
 .dash-table-status.is-occupied svg {
-  color: var(--gold);
+  color: var(--table-occupied);
 }
 
 .dash-table-status.is-reserved svg {
-  color: var(--slate-light);
+  color: var(--table-reserved);
 }
 
 .dash-table-status.is-cleaning svg {
-  color: var(--gold-pale);
+  color: var(--table-cleaning);
 }
 
 .dash-stock-list {

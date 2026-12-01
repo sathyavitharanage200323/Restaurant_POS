@@ -1,5 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
+import type {
+  BillSplitRecord,
+  CustomerRecord,
+  DiningTableRecord,
+  ReservationRecord,
+  TableOrderRecord,
+  TablesSnapshot,
+} from '../services/tables-types'
+
 type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string }
 
 interface AuthIdentity {
@@ -129,4 +138,78 @@ contextBridge.exposeInMainWorld('electronAPI', {
     status: (token: string): Promise<IpcResult<{ migrations: number; rows: number }>> =>
       ipcRenderer.invoke('db:test:status', token),
   },
+
+  tables: {
+    list: (token: string): Promise<IpcResult<TablesSnapshot>> =>
+      ipcRenderer.invoke('tables:list', token),
+    preview: (): Promise<IpcResult<TablesSnapshot>> =>
+      ipcRenderer.invoke('tables:preview'),
+    create: (token: string, input: unknown): Promise<IpcResult<DiningTableRecord>> =>
+      ipcRenderer.invoke('tables:create', token, input),
+    update: (token: string, input: unknown): Promise<IpcResult<DiningTableRecord>> =>
+      ipcRenderer.invoke('tables:update', token, input),
+    delete: (token: string, tableId: number): Promise<IpcResult<{ deleted: boolean }>> =>
+      ipcRenderer.invoke('tables:delete', token, tableId),
+    setStatus: (
+      token: string,
+      tableId: number,
+      status: string,
+    ): Promise<IpcResult<DiningTableRecord>> =>
+      ipcRenderer.invoke('tables:setStatus', token, tableId, status),
+    saveLayout: (
+      token: string,
+      positions: Array<{ id: number; x: number; y: number; width: number; height: number }>,
+    ): Promise<IpcResult<DiningTableRecord[]>> =>
+      ipcRenderer.invoke('tables:saveLayout', token, positions),
+
+    reservations: {
+      create: (token: string, input: unknown): Promise<IpcResult<ReservationRecord>> =>
+        ipcRenderer.invoke('reservations:create', token, input),
+      assign: (
+        token: string,
+        reservationId: number,
+        tableId: number,
+      ): Promise<IpcResult<ReservationRecord>> =>
+        ipcRenderer.invoke('reservations:assign', token, reservationId, tableId),
+      seat: (token: string, reservationId: number): Promise<IpcResult<ReservationRecord>> =>
+        ipcRenderer.invoke('reservations:seat', token, reservationId),
+      cancel: (token: string, reservationId: number): Promise<IpcResult<ReservationRecord>> =>
+        ipcRenderer.invoke('reservations:cancel', token, reservationId),
+    },
+
+    orders: {
+      open: (token: string, input: unknown): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:open', token, input),
+      advance: (
+        token: string,
+        orderId: number,
+        status: string,
+      ): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:advance', token, orderId, status),
+      reopen: (token: string, orderId: number): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:reopen', token, orderId),
+    },
+
+    transfer: (
+      token: string,
+      sourceTableId: number,
+      destinationTableId: number,
+    ): Promise<IpcResult<TableOrderRecord>> =>
+      ipcRenderer.invoke('tables:transfer', token, sourceTableId, destinationTableId),
+    merge: (
+      token: string,
+      primaryTableId: number,
+      tableIds: number[],
+    ): Promise<IpcResult<TableOrderRecord>> =>
+      ipcRenderer.invoke('tables:merge', token, primaryTableId, tableIds),
+    splitBill: (
+      token: string,
+      orderId: number,
+      splits: unknown,
+    ): Promise<IpcResult<BillSplitRecord[]>> =>
+      ipcRenderer.invoke('tables:splitBill', token, orderId, splits),
+  },
 })
+
+// Keep a single erased type for renderer helpers that only need the customer shape.
+export type { CustomerRecord }

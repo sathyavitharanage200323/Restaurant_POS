@@ -52,6 +52,21 @@ export function useAuth() {
     }
   }, [])
 
+  const setupOwner = useCallback(
+    async (input: { username: string; fullName: string; password: string }) => {
+      setError(null)
+      try {
+        unwrap(await window.electronAPI.auth.setupOwner(input))
+        return await login(input.username, input.password)
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : 'Unable to create the owner account.'
+        setError(message)
+        throw new Error(message)
+      }
+    },
+    [login],
+  )
+
   const logout = useCallback(async () => {
     if (token) {
       await window.electronAPI.auth.logout(token).catch(() => undefined)
@@ -61,5 +76,5 @@ export function useAuth() {
     setIdentity(null)
   }, [token])
 
-  return { token, identity, error, login, logout }
+  return { token, identity, error, login, setupOwner, logout }
 }

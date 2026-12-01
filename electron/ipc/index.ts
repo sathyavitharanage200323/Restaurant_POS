@@ -23,6 +23,7 @@ import {
 import { listAudit } from '../services/audit-service'
 import { assignRoleToUser, listPermissions, listRoles } from '../services/rbac-service'
 import { getSettings, updateSettings } from '../services/settings-service'
+import { registerTablesIpcHandlers } from './tables-handlers'
 
 function backupDirectory(): string {
   const configured = getSettings()['system.backupLocation']
@@ -237,4 +238,6 @@ export function registerIpcHandlers(): void {
       return databaseStatus(getDatabase())
     }),
   )
+
+  registerTablesIpcHandlers()
 }

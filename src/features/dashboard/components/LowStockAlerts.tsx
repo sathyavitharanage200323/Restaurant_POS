@@ -1,12 +1,7 @@
-import { AppIcon } from '../../../components/common/AppIcon'
 import { DEMO_LOW_STOCK } from '../data/demoData'
 import { DemoBadge } from './DemoBadge'
 
-interface LowStockAlertsProps {
-  onViewAll: () => void
-}
-
-export function LowStockAlerts({ onViewAll }: LowStockAlertsProps) {
+export function LowStockAlerts() {
   return (
     <section className="dash-card dash-stock-panel">
       <header className="dash-panel-header">
@@ -33,11 +28,6 @@ export function LowStockAlerts({ onViewAll }: LowStockAlertsProps) {
           </article>
         ))}
       </div>
-
-      <button type="button" className="dash-text-action" onClick={onViewAll}>
-        View All
-        <AppIcon name="arrowRight" size={13} />
-      </button>
     </section>
   )
 }

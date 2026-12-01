@@ -1,3 +1,11 @@
+import type {
+  BillSplitRecord,
+  DiningTableRecord,
+  ReservationRecord,
+  TableOrderRecord,
+  TablesSnapshot,
+} from '../features/tables/types'
+
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string }
 
 export interface AuthIdentity {
@@ -105,6 +113,32 @@ export interface ElectronApi {
     insert(token: string, message: string): Promise<IpcResult<{ id: number; message: string; created_at: string }>>
     list(token: string): Promise<IpcResult<Array<{ id: number; message: string; created_at: string }>>>
     status(token: string): Promise<IpcResult<{ migrations: number; rows: number }>>
+  }
+  tables: {
+    list(token: string): Promise<IpcResult<TablesSnapshot>>
+    preview(): Promise<IpcResult<TablesSnapshot>>
+    create(token: string, input: unknown): Promise<IpcResult<DiningTableRecord>>
+    update(token: string, input: unknown): Promise<IpcResult<DiningTableRecord>>
+    delete(token: string, tableId: number): Promise<IpcResult<{ deleted: boolean }>>
+    setStatus(token: string, tableId: number, status: string): Promise<IpcResult<DiningTableRecord>>
+    saveLayout(
+      token: string,
+      positions: Array<{ id: number; x: number; y: number; width: number; height: number }>,
+    ): Promise<IpcResult<DiningTableRecord[]>>
+    reservations: {
+      create(token: string, input: unknown): Promise<IpcResult<ReservationRecord>>
+      assign(token: string, reservationId: number, tableId: number): Promise<IpcResult<ReservationRecord>>
+      seat(token: string, reservationId: number): Promise<IpcResult<ReservationRecord>>
+      cancel(token: string, reservationId: number): Promise<IpcResult<ReservationRecord>>
+    }
+    orders: {
+      open(token: string, input: unknown): Promise<IpcResult<TableOrderRecord>>
+      advance(token: string, orderId: number, status: string): Promise<IpcResult<TableOrderRecord>>
+      reopen(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
+    }
+    transfer(token: string, sourceTableId: number, destinationTableId: number): Promise<IpcResult<TableOrderRecord>>
+    merge(token: string, primaryTableId: number, tableIds: number[]): Promise<IpcResult<TableOrderRecord>>
+    splitBill(token: string, orderId: number, splits: unknown): Promise<IpcResult<BillSplitRecord[]>>
   }
 }
 

@@ -1,16 +1,24 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import { AppIcon } from '../../components/common/AppIcon'
+import { useAuth } from '../../hooks/useAuth'
+import { useFeatureFlags } from '../../hooks/useFeatureFlags'
 import { DashboardPage } from '../dashboard/DashboardPage'
 import { OrdersPage } from '../orders/OrdersPage'
 import { POSPage } from '../pos/POSPage'
-import { useAuth } from '../../hooks/useAuth'
-import { useFeatureFlags } from '../../hooks/useFeatureFlags'
+import { TablesPage } from '../tables/TablesPage'
 import { AppSidebar } from './components/AppSidebar'
 import { ComingSoonPage } from './components/ComingSoonPage'
+import { SignInDialog } from './components/SignInDialog'
 import { TopNavigation } from './components/TopNavigation'
 import { useAppSettings } from './hooks/useAppSettings'
-import { getVisibleNavigation, type AppView } from './navigation'
+import {
+  getVisibleNavigation,
+  pathForView,
+  resolveRoute,
+  type AppView,
+} from './navigation'
 import './shell.css'
 
 /** Preview permissions used only when there is no authenticated session. */
@@ -30,14 +38,28 @@ const DEMO_PERMISSIONS = [
   'settings.view',
 ]
 
+const SIDEBAR_STORAGE_KEY = 'lankaserve.sidebar.expanded'
+
+function readSidebarPreference(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export function AppShell() {
-  const { token, identity, logout } = useAuth()
+  const { token, identity, error: authError, login, setupOwner, logout } = useAuth()
   const { isEnabled } = useFeatureFlags(token)
   const { settings } = useAppSettings(token)
+  const location = useLocation()
+  const routerNavigate = useNavigate()
 
-  const [view, setView] = useState<AppView>('dashboard')
-  const [activeModule, setActiveModule] = useState<string | null>(null)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const locationKey = `${location.pathname}${location.search}`
+  const [sidebarExpanded, setSidebarExpanded] = useState(readSidebarPreference)
+  const [mobileNav, setMobileNav] = useState(() => ({ key: locationKey, open: false }))
+  const [signInOpen, setSignInOpen] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
 
   const demoMode = token === null || identity === null
   const effectiveIsEnabled = useCallback(
@@ -50,31 +72,138 @@ export function AppShell() {
     [effectiveIsEnabled, permissions],
   )
 
-  const navigate = useCallback((nextView: AppView, module?: string) => {
-    setView(nextView)
-    setActiveModule(module ?? null)
-  }, [])
+  const mobileNavOpen = mobileNav.key === locationKey && mobileNav.open
+  const closeMobileNav = useCallback(() => {
+    setMobileNav({ key: locationKey, open: false })
+  }, [locationKey])
+  const toggleMobileNav = useCallback(() => {
+    setMobileNav((current) => ({
+      key: locationKey,
+      open: !(current.key === locationKey && current.open),
+    }))
+  }, [locationKey])
+
+  const route = useMemo(
+    () => resolveRoute(location.pathname, location.search),
+    [location.pathname, location.search],
+  )
+
+  const navigate = useCallback(
+    (nextView: AppView, module?: string) => {
+      routerNavigate(pathForView(nextView, module))
+    },
+    [routerNavigate],
+  )
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarExpanded))
+    } catch {
+      // Storage may be unavailable in restricted desktop contexts.
+    }
+  }, [sidebarExpanded])
 
   const dashboardAllowed = effectiveIsEnabled('dashboard') && permissions.includes('dashboard.view')
   const ordersAllowed = effectiveIsEnabled('orders') && permissions.includes('orders.view')
-  const restrictedDashboard = !dashboardAllowed && view === 'dashboard'
-  const restrictedOrders = !ordersAllowed && view === 'orders'
-  const resolvedView: AppView = restrictedDashboard || restrictedOrders ? 'coming-soon' : view
-  const resolvedModule = restrictedDashboard
+  const tablesAllowed = effectiveIsEnabled('tables') && permissions.includes('tables.view')
+
+  const restrictedDashboard = route.view === 'dashboard' && !dashboardAllowed
+  const restrictedOrders = route.view === 'orders' && !ordersAllowed
+  const restrictedTables = route.view === 'tables' && !tablesAllowed
+  const restricted = restrictedDashboard || restrictedOrders || restrictedTables
+  const resolvedView: AppView = restricted ? 'coming-soon' : route.view
+  const restrictedModule = restrictedDashboard
     ? 'Dashboard'
     : restrictedOrders
       ? 'Orders'
-      : activeModule ?? 'Selected Module'
+      : restrictedTables
+        ? 'Tables & Floor Plan'
+        : null
+  const resolvedModule = restrictedModule ?? route.module ?? 'Selected Module'
+
+  const handleLogin = useCallback(
+    async (username: string, password: string) => {
+      setAuthBusy(true)
+      try {
+        await login(username, password)
+      } finally {
+        setAuthBusy(false)
+      }
+    },
+    [login],
+  )
+
+  const handleSetup = useCallback(
+    async (input: { username: string; fullName: string; password: string }) => {
+      setAuthBusy(true)
+      try {
+        await setupOwner(input)
+      } finally {
+        setAuthBusy(false)
+      }
+    },
+    [setupOwner],
+  )
+
+  const comingSoonPage = (
+    <ComingSoonPage
+      module={resolvedModule}
+      restricted={restricted}
+      onBack={() => navigate('dashboard')}
+    />
+  )
+
+  const dashboardPage = dashboardAllowed ? (
+    <DashboardPage
+      identity={identity}
+      settings={settings}
+      isEnabled={effectiveIsEnabled}
+      permissions={permissions}
+      onNavigate={navigate}
+    />
+  ) : (
+    comingSoonPage
+  )
+
+  const posPage = <POSPage />
+
+  const ordersPage = ordersAllowed ? (
+    <OrdersPage focusOrderId={route.orderId ?? null} onNavigate={navigate} />
+  ) : (
+    comingSoonPage
+  )
+
+  const tablesPage = tablesAllowed ? (
+    <TablesPage
+      token={token}
+      identity={identity}
+      onNavigate={navigate}
+      onRequestSignIn={() => setSignInOpen(true)}
+      initialStatus={route.tableStatus}
+      focusReservations={route.focusReservations}
+    />
+  ) : (
+    comingSoonPage
+  )
 
   return (
     <div className={`shell-app${resolvedView === 'pos' ? ' has-pos-view' : ''}`}>
+      {mobileNavOpen ? (
+        <button
+          type="button"
+          className="shell-nav-scrim"
+          onClick={closeMobileNav}
+          aria-label="Close navigation"
+        />
+      ) : null}
+
       <AppSidebar
-        collapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed((collapsed) => !collapsed)}
         groups={groups}
-        activeView={resolvedView}
-        activeModule={activeModule}
-        onNavigate={navigate}
+        currentPath={location.pathname}
+        expanded={sidebarExpanded}
+        mobileOpen={mobileNavOpen}
+        onToggleExpanded={() => setSidebarExpanded((expanded) => !expanded)}
+        onCloseMobile={closeMobileNav}
       />
 
       {resolvedView === 'pos' ? (
@@ -91,39 +220,45 @@ export function AppShell() {
 
       <div className="shell-main">
         <TopNavigation
-          collapsed={sidebarCollapsed}
-          onToggleSidebar={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          collapsed={!sidebarExpanded}
+          onToggleSidebar={() => setSidebarExpanded((expanded) => !expanded)}
+          mobileNavOpen={mobileNavOpen}
+          onToggleMobileNav={toggleMobileNav}
           identity={identity}
           settings={settings}
           multiBranchEnabled={effectiveIsEnabled('multi_branch')}
           onLogout={() => void logout()}
+          onSignIn={() => setSignInOpen(true)}
         />
 
-        <main className={`shell-content${view === 'pos' ? ' is-pos' : ''}`}>
-          {resolvedView === 'dashboard' ? (
-            <DashboardPage
-              identity={identity}
-              settings={settings}
-              isEnabled={effectiveIsEnabled}
-              permissions={permissions}
-              onNavigate={navigate}
-            />
-          ) : resolvedView === 'pos' ? (
-            <POSPage />
-          ) : resolvedView === 'orders' ? (
-            <OrdersPage
-              focusOrderId={restrictedOrders ? undefined : activeModule ?? undefined}
-              onNavigate={navigate}
-            />
-          ) : (
-            <ComingSoonPage
-              module={resolvedModule}
-              restricted={restrictedDashboard}
-              onBack={() => navigate('dashboard')}
-            />
-          )}
+        <main
+          key={locationKey}
+          className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}`}
+        >
+          <div className="shell-page-transition">
+            <Routes location={location}>
+              <Route path="/" element={dashboardPage} />
+              <Route path="/dashboard" element={dashboardPage} />
+              <Route path="/pos" element={posPage} />
+              <Route path="/orders" element={ordersPage} />
+              <Route path="/orders/:orderId" element={ordersPage} />
+              <Route path="/tables" element={tablesPage} />
+              <Route path="/tables/reservations" element={tablesPage} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </div>
         </main>
       </div>
+
+      {signInOpen ? (
+        <SignInDialog
+          error={authError}
+          busy={authBusy}
+          onLogin={handleLogin}
+          onSetup={handleSetup}
+          onClose={() => setSignInOpen(false)}
+        />
+      ) : null}
     </div>
   )
 }

@@ -1,0 +1,280 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+
+const dbModule = require('../dist-electron/database/index.js')
+const auth = require('../dist-electron/services/auth-service.js')
+const tablesService = require('../dist-electron/services/tables-service.js')
+const reservationsService = require('../dist-electron/services/reservations-service.js')
+const tableOrdersService = require('../dist-electron/services/table-orders-service.js')
+
+const results = []
+
+async function test(name, work) {
+  try {
+    await work()
+    results.push({ name, ok: true })
+  } catch (error) {
+    results.push({ name, ok: false, error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+function expectCode(work, code) {
+  let thrown = null
+  try {
+    work()
+  } catch (error) {
+    thrown = error
+  }
+  assert.ok(thrown, `Expected an error with code ${code}`)
+  assert.equal(thrown.code, code, `Expected ${code}, received ${thrown.code}: ${thrown.message}`)
+}
+
+async function main() {
+  const root = path.join(os.tmpdir(), 'restaurant_pos_tables_tests', String(Date.now()))
+  fs.mkdirSync(root, { recursive: true })
+  const db = dbModule.openDatabase(path.join(root, 'tables.db'))
+  dbModule.runMigrations(db)
+  const seedCount = dbModule.runSeeds(db)
+
+  const owner = auth.setupOwner({
+    username: 'tables_owner',
+    fullName: 'Tables Owner',
+    password: 'TablesOwnerPass123!',
+  })
+  const token = auth.login('tables_owner', 'TablesOwnerPass123!').token
+
+  let createdTable = null
+  let openedOrder = null
+  let reservation = null
+
+  await test('1. Migration and seed create persisted floor data', () => {
+    assert.ok(seedCount >= 2, 'new tables seed was applied')
+    const snapshot = tablesService.getTablesSnapshot(token)
+    assert.equal(snapshot.zones.length, 4)
+    assert.equal(snapshot.tables.length, 24)
+    assert.equal(snapshot.reservations.length, 8)
+    assert.equal(snapshot.orders.length, 15)
+    assert.ok(snapshot.tables.every((table) => table.x >= 0 && table.y >= 0))
+    assert.ok(snapshot.summary.total === snapshot.tables.length)
+  })
+
+  await test('2. Preview reads SQLite data without a session', () => {
+    const preview = tablesService.getTablesPreview()
+    assert.equal(preview.tables.length, 24)
+    assert.ok(preview.tables.some((table) => table.status === 'occupied'))
+  })
+
+  await test('3. Add, edit and delete table validate business rules', () => {
+    const mainZone = tablesService.getTablesSnapshot(token).zones.find((zone) => zone.key === 'main_dining')
+    createdTable = tablesService.createTable(token, {
+      number: 'T-99',
+      shape: 'rectangle',
+      seats: 6,
+      zoneId: mainZone.id,
+      status: 'available',
+      x: 820,
+      y: 90,
+      width: 118,
+      height: 72,
+      waiterName: 'Test Waiter',
+      notes: 'QA table',
+    })
+    assert.equal(createdTable.number, 'T-99')
+
+    expectCode(() => tablesService.createTable(token, {
+      number: 'T-99',
+      shape: 'round',
+      seats: 4,
+      zoneId: mainZone.id,
+      status: 'available',
+      x: 900,
+      y: 300,
+      width: 84,
+      height: 84,
+      waiterName: null,
+      notes: null,
+    }), 'VALIDATION_ERROR')
+
+    const edited = tablesService.updateTable(token, {
+      ...createdTable,
+      seats: 8,
+      notes: 'Updated QA table',
+    })
+    assert.equal(edited.seats, 8)
+
+    const deleted = tablesService.deleteTable(token, createdTable.id)
+    assert.equal(deleted.deleted, true)
+    expectCode(() => tablesService.deleteTable(token, createdTable.id), 'NOT_FOUND')
+  })
+
+  await test('4. Status transitions require a real order', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const table = snapshot.tables.find((item) => item.number === 'T-02')
+    expectCode(() => tablesService.setTableStatus(token, table.id, 'occupied'), 'VALIDATION_ERROR')
+
+    openedOrder = tableOrdersService.openTableOrder(token, {
+      tableId: table.id,
+      customerId: null,
+      reservationId: null,
+      note: 'QA order',
+    })
+    assert.equal(openedOrder.status, 'new')
+    let updated = tablesService.getTablesSnapshot(token).tables.find((item) => item.id === table.id)
+    assert.equal(updated.status, 'occupied')
+    expectCode(() => tablesService.setTableStatus(token, table.id, 'available'), 'VALIDATION_ERROR')
+
+    const advanced = tableOrdersService.advanceOrderStatus(token, openedOrder.id, 'completed')
+    assert.equal(advanced.status, 'completed')
+    updated = tablesService.getTablesSnapshot(token).tables.find((item) => item.id === table.id)
+    assert.equal(updated.status, 'cleaning')
+    const cleaned = tablesService.setTableStatus(token, table.id, 'available')
+    assert.equal(cleaned.status, 'available')
+  })
+
+  await test('5. Reservation creation, assignment and seating are persisted', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const table = snapshot.tables.find((item) => item.number === 'T-06')
+    reservation = reservationsService.createReservation(token, {
+      customerName: 'QA Guest',
+      phone: '0770000000',
+      tableId: table.id,
+      reservationAt: new Date(Date.now() + 3600000).toISOString(),
+      guests: 3,
+      notes: 'QA reservation',
+    })
+    assert.equal(reservation.status, 'upcoming')
+    assert.equal(reservation.tableName, 'T-06')
+    let updated = tablesService.getTablesSnapshot(token).tables.find((item) => item.id === table.id)
+    assert.equal(updated.status, 'reserved')
+
+    const seated = reservationsService.seatReservation(token, reservation.id)
+    assert.equal(seated.status, 'seated')
+    updated = tablesService.getTablesSnapshot(token).tables.find((item) => item.id === table.id)
+    assert.equal(updated.status, 'occupied')
+    assert.ok(tablesService.getTablesSnapshot(token).orders.some((order) => order.tableId === table.id && order.status === 'new'))
+  })
+
+  await test('6. Transfer moves the active order and resets the source table', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const source = snapshot.tables.find((item) => item.number === 'T-14')
+    const destination = snapshot.tables.find((item) => item.number === 'T-15')
+    assert.equal(source.status, 'occupied')
+    assert.equal(destination.status, 'available')
+
+    tableOrdersService.transferTable(token, source.id, destination.id)
+    const after = tablesService.getTablesSnapshot(token)
+    assert.equal(after.tables.find((item) => item.id === source.id).status, 'cleaning')
+    assert.equal(after.tables.find((item) => item.id === destination.id).status, 'occupied')
+    const movedOrder = after.orders.find((order) => order.orderNo === 'LS-T105')
+    assert.equal(movedOrder.tableId, destination.id)
+    expectCode(() => tableOrdersService.transferTable(token, source.id, destination.id), 'VALIDATION_ERROR')
+  })
+
+  await test('7. Merge combines active orders into one billable order', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const first = snapshot.tables.find((item) => item.number === 'T-17')
+    const second = snapshot.tables.find((item) => item.number === 'T-21')
+    const beforeLines = snapshot.orders
+      .filter((order) => [first.id, second.id].includes(order.tableId))
+      .reduce((sum, order) => sum + order.lines.length, 0)
+    const merged = tableOrdersService.mergeTables(token, first.id, [second.id])
+    assert.equal(merged.orderType, 'dine_in')
+    assert.equal(merged.lines.length, beforeLines)
+    const after = tablesService.getTablesSnapshot(token)
+    assert.ok(after.merges.some((merge) => merge.orderId === merged.id && merge.tableIds.length === 2))
+    assert.equal(after.orders.filter((order) => order.id === merged.id).length, 1)
+    expectCode(() => tableOrdersService.mergeTables(token, first.id, [second.id]), 'VALIDATION_ERROR')
+  })
+
+  await test('8. Split bill allocates quantities without duplicating totals', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const order = snapshot.orders.find((item) => item.orderNo === 'LS-T101')
+    const firstLine = order.lines[0]
+    const secondLine = order.lines[1]
+    const splits = tableOrdersService.splitBill(token, order.id, [
+      {
+        customerLabel: 'Guest A',
+        lines: [
+          { lineId: firstLine.id, quantity: 1 },
+          { lineId: secondLine.id, quantity: 1 },
+        ],
+      },
+      {
+        customerLabel: 'Guest B',
+        lines: [{ lineId: secondLine.id, quantity: 1 }],
+      },
+    ])
+    assert.equal(splits.length, 2)
+    assert.ok(splits[0].amount > splits[1].amount)
+    const after = tablesService.getTablesSnapshot(token)
+    assert.equal(after.orders.find((item) => item.id === order.id).isSplit, true)
+    expectCode(() => tableOrdersService.splitBill(token, order.id, splits), 'VALIDATION_ERROR')
+  })
+
+  await test('9. Layout positions persist and overlaps are rejected', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const positions = snapshot.tables.map((table) => ({
+      id: table.id,
+      x: table.x + 3,
+      y: table.y + 3,
+      width: table.width,
+      height: table.height,
+    }))
+    const saved = tablesService.saveTableLayout(token, positions)
+    assert.equal(saved.length, 24)
+    const after = tablesService.getTablesSnapshot(token)
+    assert.equal(after.tables.find((item) => item.id === positions[0].id).x, positions[0].x)
+
+    const first = snapshot.tables.find((item) => item.number === 'T-02')
+    const second = snapshot.tables.find((item) => item.number === 'T-05')
+    expectCode(() => tablesService.saveTableLayout(token, [
+      { id: first.id, x: 100, y: 100, width: 84, height: 84 },
+      { id: second.id, x: 120, y: 110, width: 84, height: 84 },
+    ]), 'VALIDATION_ERROR')
+  })
+
+  await test('10. Activity history and audit trail record changes', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    assert.ok(snapshot.activities.length >= 15)
+    assert.ok(snapshot.activities.every((activity) => typeof actionLabel(activity.action) === 'string'))
+    const auditRows = db.prepare('SELECT COUNT(*) AS count FROM audit_logs WHERE module = ?').get('tables')
+    assert.ok(auditRows.count >= 10)
+  })
+
+  await test('11. Permissions and disabled features block writes', () => {
+    const cashier = auth.createUser({
+      username: 'tables_cashier',
+      fullName: 'Tables Cashier',
+      password: 'TablesCashier123!',
+      roleKeys: ['cashier'],
+    }, owner)
+    const cashierToken = auth.login('tables_cashier', 'TablesCashier123!').token
+    assert.equal(cashier.username, 'tables_cashier')
+    expectCode(() => tablesService.getTablesSnapshot(cashierToken), 'FORBIDDEN')
+
+    db.prepare("UPDATE feature_definitions SET enabled = 0 WHERE key = 'tables'").run()
+    expectCode(() => tablesService.getTablesSnapshot(token), 'FEATURE_DISABLED')
+    db.prepare("UPDATE feature_definitions SET enabled = 1 WHERE key = 'tables'").run()
+  })
+
+  dbModule.closeDatabase()
+
+  const failed = results.filter((result) => !result.ok)
+  for (const result of results) {
+    const status = result.ok ? 'PASS' : 'FAIL'
+    console.log(`${status} ${result.name}${result.ok ? '' : ` — ${result.error}`}`)
+  }
+  console.log(`${results.length - failed.length}/${results.length} tables service checks passed`)
+  if (failed.length > 0) process.exitCode = 1
+}
+
+function actionLabel(action) {
+  return action.replace(/_/g, ' ')
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

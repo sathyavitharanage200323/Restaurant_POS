@@ -1,106 +1,229 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronRight, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 
-import { AppIcon } from '../../../components/common/AppIcon'
-import type { AppView, NavigationGroup } from '../navigation'
+import { isActivePath, type NavigationGroup, type NavigationItem } from '../navigation'
 
 interface AppSidebarProps {
-  collapsed: boolean
-  onToggle: () => void
   groups: NavigationGroup[]
-  activeView: AppView
-  activeModule: string | null
-  onNavigate: (view: AppView, module?: string) => void
+  currentPath: string
+  expanded: boolean
+  mobileOpen: boolean
+  onToggleExpanded: () => void
+  onCloseMobile: () => void
+}
+
+const NAV_KEYBOARD_KEYS = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+
+function focusableElements(root: HTMLElement | null): HTMLElement[] {
+  if (!root) return []
+  return Array.from(root.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')).filter(
+    (element) => element.offsetParent !== null,
+  )
 }
 
 export function AppSidebar({
-  collapsed,
-  onToggle,
   groups,
-  activeView,
-  activeModule,
-  onNavigate,
+  currentPath,
+  expanded,
+  mobileOpen,
+  onToggleExpanded,
+  onCloseMobile,
 }: AppSidebarProps) {
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(groups.map((group) => [group.key, true])),
-  )
+  const [flyout, setFlyout] = useState(() => ({ path: currentPath, key: null as string | null }))
+  const openFlyoutKey = flyout.path === currentPath ? flyout.key : null
+  const asideRef = useRef<HTMLElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!mobileOpen) return
+
+    const focusTimer = window.setTimeout(() => {
+      navRef.current?.querySelector<HTMLElement>('.shell-nav-link')?.focus()
+    }, 0)
+
+    return () => window.clearTimeout(focusTimer)
+  }, [mobileOpen])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (openFlyoutKey) setFlyout({ path: currentPath, key: null })
+        else if (mobileOpen) onCloseMobile()
+        return
+      }
+
+      if (event.key !== 'Tab' || !mobileOpen) return
+
+      const elements = focusableElements(asideRef.current)
+      if (elements.length === 0) return
+
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      if (!first || !last) return
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [currentPath, mobileOpen, onCloseMobile, openFlyoutKey])
+
+  const handleNavKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!NAV_KEYBOARD_KEYS.includes(event.key)) return
+
+    const elements = focusableElements(navRef.current)
+    if (elements.length === 0) return
+
+    const currentIndex = elements.indexOf(document.activeElement as HTMLElement)
+    if (currentIndex === -1) return
+
+    event.preventDefault()
+
+    let nextIndex = currentIndex
+    if (event.key === 'Home') nextIndex = 0
+    if (event.key === 'End') nextIndex = elements.length - 1
+    if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % elements.length
+    if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + elements.length) % elements.length
+
+    elements[nextIndex]?.focus()
+  }
+
+  const handleNavigate = () => {
+    setFlyout({ path: currentPath, key: null })
+    if (mobileOpen) onCloseMobile()
+  }
+
+  const renderItem = (item: NavigationItem, depth = 0) => {
+    const Icon = item.icon
+    const exactActive = currentPath === item.path
+    const active = isActivePath(item.path, currentPath)
+    const showLabel = expanded || mobileOpen || depth > 0
+    const tooltipId = `shell-nav-tooltip-${item.key}`
+    const hasChildren = Boolean(item.children?.length)
+    const flyoutOpen = openFlyoutKey === item.key
+
+    return (
+      <div className="shell-nav-entry" key={item.key}>
+        <div className="shell-nav-primary">
+          <Link
+            to={item.path}
+            className={`shell-nav-link${active ? ' is-active' : ''}${depth > 0 ? ' is-child' : ''}`}
+            aria-label={item.label}
+            aria-current={exactActive ? 'page' : undefined}
+            aria-describedby={!showLabel ? tooltipId : undefined}
+            data-nav-key={item.key}
+            onClick={handleNavigate}
+          >
+            <Icon size={22} strokeWidth={1.75} aria-hidden="true" />
+            {showLabel ? <span className="shell-nav-label">{item.label}</span> : null}
+            {item.badge && showLabel ? <span className="shell-nav-badge">{item.badge}</span> : null}
+          </Link>
+
+          {hasChildren ? (
+            <button
+              type="button"
+              className={`shell-nav-flyout-trigger${flyoutOpen ? ' is-open' : ''}`}
+              onClick={() =>
+                setFlyout({ path: currentPath, key: flyoutOpen ? null : item.key })
+              }
+              aria-label={`${flyoutOpen ? 'Close' : 'Open'} ${item.label} submenu`}
+              aria-expanded={flyoutOpen}
+            >
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+
+        {!showLabel ? (
+          <span role="tooltip" id={tooltipId} className="shell-nav-tooltip">
+            {item.label}
+          </span>
+        ) : null}
+
+        {hasChildren && flyoutOpen ? (
+          <div className="shell-nav-flyout" role="group" aria-label={`${item.label} pages`}>
+            <span className="shell-nav-flyout-title">{item.label}</span>
+            {item.children?.map((child) => renderItem(child, depth + 1))}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
 
   return (
-    <aside className={`shell-sidebar${collapsed ? ' is-collapsed' : ''}`}>
+    <aside
+      ref={asideRef}
+      className={`shell-sidebar${expanded ? ' is-expanded' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}
+      aria-label="Application navigation"
+    >
       <div className="shell-sidebar-header">
-        <div className="shell-brand-mark" title="LankaServe RMS">
-          <AppIcon name="brand" size={18} />
+        <div className="shell-brand-mark" title="LankaServe RMS" aria-label="LankaServe RMS">
+          <span>LS</span>
         </div>
-        {!collapsed ? (
+        {expanded || mobileOpen ? (
           <div className="shell-brand-copy">
             <strong>LankaServe RMS</strong>
             <span>Restaurant Management System</span>
           </div>
         ) : null}
+
+        <button
+          type="button"
+          className="shell-mobile-close"
+          onClick={onCloseMobile}
+          aria-label="Close navigation"
+          title="Close navigation"
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+
         <button
           type="button"
           className="shell-collapse-button"
-          onClick={onToggle}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          onClick={onToggleExpanded}
+          aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+          title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
         >
-          <AppIcon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={14} />
+          {expanded ? (
+            <PanelLeftClose size={16} aria-hidden="true" />
+          ) : (
+            <PanelLeftOpen size={16} aria-hidden="true" />
+          )}
         </button>
       </div>
 
-      <nav className="shell-nav" aria-label="Main navigation">
-        {groups.map((group) => {
-          const open = openGroups[group.key] ?? true
-          return (
-            <div key={group.key} className="shell-nav-group">
-              <button
-                type="button"
-                className="shell-nav-group-label"
-                onClick={() =>
-                  setOpenGroups((current) => ({ ...current, [group.key]: !open }))
-                }
-                aria-expanded={open}
-                title={group.label}
-              >
-                <span>{group.label}</span>
-                <AppIcon
-                  name="chevronDown"
-                  size={12}
-                  className={open ? '' : 'is-rotated'}
-                />
-              </button>
-
-              {open ? (
-                <div className="shell-nav-items">
-                  {group.items.map((item) => {
-                    const active =
-                      activeView === item.view &&
-                      (item.view !== 'coming-soon' || activeModule === item.module)
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        data-nav-key={item.key}
-                        className={`shell-nav-item${active ? ' is-active' : ''}`}
-                        onClick={() => onNavigate(item.view, item.module)}
-                        aria-current={active ? 'page' : undefined}
-                        title={item.label}
-                      >
-                        <AppIcon name={item.icon} size={18} />
-                        <span className="shell-nav-label">{item.label}</span>
-                        {item.badge ? <span className="shell-nav-badge">{item.badge}</span> : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : null}
+      <nav
+        ref={navRef}
+        className="shell-nav"
+        aria-label="Main navigation"
+        onKeyDown={handleNavKeyDown}
+      >
+        {groups.map((group, groupIndex) => (
+          <div className="shell-nav-group" key={group.key}>
+            {groupIndex > 0 ? (
+              <div className="shell-nav-separator" role="separator" aria-hidden="true" />
+            ) : null}
+            {expanded || mobileOpen ? (
+              <div className="shell-nav-group-label">{group.label}</div>
+            ) : null}
+            <div className="shell-nav-items">
+              {group.items.map((item) => renderItem(item))}
             </div>
-          )
-        })}
+          </div>
+        ))}
       </nav>
 
       <div className="shell-sidebar-footer" title="LankaServe RMS v1.0">
-        <AppIcon name="activity" size={14} />
-        {!collapsed ? <span>System online</span> : null}
+        <span className="shell-sidebar-status-dot" aria-hidden="true" />
+        {expanded || mobileOpen ? <span>System online</span> : null}
       </div>
     </aside>
   )

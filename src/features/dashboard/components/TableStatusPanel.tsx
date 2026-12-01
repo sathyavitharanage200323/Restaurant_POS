@@ -1,9 +1,18 @@
+import { useEffect, useState } from 'react'
+
 import { AppIcon, type AppIconName } from '../../../components/common/AppIcon'
-import { DEMO_TABLE_STATUS } from '../data/demoData'
-import { DemoBadge } from './DemoBadge'
+import type { AppView } from '../../shell/navigation'
+import { loadTables } from '../../tables/services/tablesApi'
+import type { TablesSnapshot } from '../../tables/types'
+
+interface TableStatusPanelProps {
+  onNavigate: (view: AppView, module?: string) => void
+}
+
+type StatusKey = 'total' | 'available' | 'occupied' | 'reserved' | 'cleaning'
 
 const STATUS_CARDS: Array<{
-  key: keyof typeof DEMO_TABLE_STATUS
+  key: StatusKey
   label: string
   icon: AppIconName
   tone: string
@@ -15,24 +24,54 @@ const STATUS_CARDS: Array<{
   { key: 'cleaning', label: 'Cleaning', icon: 'sparkles', tone: 'cleaning' },
 ]
 
-export function TableStatusPanel() {
+export function TableStatusPanel({ onNavigate }: TableStatusPanelProps) {
+  const [snapshot, setSnapshot] = useState<TablesSnapshot | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    loadTables(null)
+      .then((data) => {
+        if (active) {
+          setSnapshot(data)
+          setError(null)
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : 'Unable to load table status.')
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const summary = snapshot?.summary ?? { total: 0, available: 0, occupied: 0, reserved: 0, cleaning: 0 }
+
   return (
     <section className="dash-card dash-table-panel">
       <header className="dash-panel-header">
         <div>
           <h2>Table Status</h2>
-          <span>Demo floor snapshot</span>
+          <span>{error ?? (snapshot ? 'Live floor snapshot' : 'Loading floor data…')}</span>
         </div>
-        <DemoBadge />
       </header>
 
       <div className="dash-table-status-grid">
         {STATUS_CARDS.map((card) => (
-          <div key={card.key} className={`dash-table-status is-${card.tone}`}>
+          <button
+            key={card.key}
+            type="button"
+            className={`dash-table-status is-${card.tone}`}
+            onClick={() => onNavigate('tables', card.key === 'total' ? undefined : card.key)}
+            disabled={!snapshot}
+            title={`Open Tables & Floor Plan${card.key === 'total' ? '' : ` filtered by ${card.label.toLowerCase()}`}`}
+          >
             <AppIcon name={card.icon} size={15} />
-            <strong>{DEMO_TABLE_STATUS[card.key]}</strong>
+            <strong>{summary[card.key]}</strong>
             <span>{card.label}</span>
-          </div>
+          </button>
         ))}
       </div>
     </section>
