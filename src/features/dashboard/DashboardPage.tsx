@@ -106,8 +106,8 @@ export function DashboardPage({
       </section>
 
       <RecentTransactions
-        onViewAll={() => onNavigate('coming-soon', 'Reports & Analytics')}
-        onTransactionClick={(id) => onNavigate('coming-soon', `Order ${id}`)}
+        onViewAll={() => onNavigate('orders')}
+        onTransactionClick={(id) => onNavigate('orders', id)}
       />
     </div>
   )

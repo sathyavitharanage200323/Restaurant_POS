@@ -1,6 +1,6 @@
 import type { AppIconName } from '../../components/common/AppIcon'
 
-export type AppView = 'dashboard' | 'pos' | 'coming-soon'
+export type AppView = 'dashboard' | 'pos' | 'orders' | 'coming-soon'
 
 export interface NavigationItem {
   key: string
@@ -55,10 +55,9 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: 'orders',
         featureKey: 'orders',
         permission: 'orders.view',
-        view: 'coming-soon',
-        module: 'Orders',
+        view: 'orders',
         badge: 12,
-        implemented: false,
+        implemented: true,
       },
       {
         key: 'tables',

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { AppIcon } from '../../components/common/AppIcon'
 import { DashboardPage } from '../dashboard/DashboardPage'
+import { OrdersPage } from '../orders/OrdersPage'
 import { POSPage } from '../pos/POSPage'
 import { useAuth } from '../../hooks/useAuth'
 import { useFeatureFlags } from '../../hooks/useFeatureFlags'
@@ -55,9 +56,15 @@ export function AppShell() {
   }, [])
 
   const dashboardAllowed = effectiveIsEnabled('dashboard') && permissions.includes('dashboard.view')
+  const ordersAllowed = effectiveIsEnabled('orders') && permissions.includes('orders.view')
   const restrictedDashboard = !dashboardAllowed && view === 'dashboard'
-  const resolvedView: AppView = restrictedDashboard ? 'coming-soon' : view
-  const resolvedModule = restrictedDashboard ? 'Dashboard' : activeModule ?? 'Selected Module'
+  const restrictedOrders = !ordersAllowed && view === 'orders'
+  const resolvedView: AppView = restrictedDashboard || restrictedOrders ? 'coming-soon' : view
+  const resolvedModule = restrictedDashboard
+    ? 'Dashboard'
+    : restrictedOrders
+      ? 'Orders'
+      : activeModule ?? 'Selected Module'
 
   return (
     <div className={`shell-app${resolvedView === 'pos' ? ' has-pos-view' : ''}`}>
@@ -103,6 +110,11 @@ export function AppShell() {
             />
           ) : resolvedView === 'pos' ? (
             <POSPage />
+          ) : resolvedView === 'orders' ? (
+            <OrdersPage
+              focusOrderId={restrictedOrders ? undefined : activeModule ?? undefined}
+              onNavigate={navigate}
+            />
           ) : (
             <ComingSoonPage
               module={resolvedModule}
