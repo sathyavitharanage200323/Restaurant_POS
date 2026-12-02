@@ -502,7 +502,9 @@ export function FloorPlan({
               } else if (table.status === 'reserved') {
                 statusLine = linkedReservation
                   ? `${linkedReservation.customerName} · ${formatTime(linkedReservation.reservationAt)}`
-                  : 'Reserved'
+                  : table.activeReservationId !== null
+                    ? `Res #${table.activeReservationId}`
+                    : 'Reserved'
               } else if (table.status === 'cleaning') {
                 statusLine = 'Cleaning'
               } else {
@@ -533,7 +535,7 @@ export function FloorPlan({
                   </div>
                   <div className="tables-card-body">
                     <strong>{table.number}</strong>
-                    <span>{statusLine}</span>
+                    <span title={statusLine}>{statusLine}</span>
                   </div>
                   {botCount > 0 && (
                     <div className="tables-card-chairs tables-card-chairs-bottom" aria-hidden="true">

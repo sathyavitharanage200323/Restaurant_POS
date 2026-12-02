@@ -193,7 +193,7 @@ export function ReservationsPanel({
               setSelectedReservationId(null)
             }}
           >
-            {selectedReservation.tableId !== null ? 'Check-in' : 'Assign'}
+            {selectedReservation.status === 'upcoming' && selectedReservation.tableId !== null ? 'Check-in' : 'Assign'}
           </button>
         </div>
       ) : null}
