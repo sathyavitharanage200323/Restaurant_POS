@@ -1,4 +1,4 @@
-import { unwrap } from '../../../services/ipc'
+import { getElectronApi, unwrap } from '../../../services/ipc'
 import type {
   BillSplitRecord,
   DiningTableRecord,
@@ -8,9 +8,12 @@ import type {
   TableFormInput,
   TableOrderRecord,
   TablesSnapshot,
+  UnmergeResult,
+  ZoneFormInput,
+  ZoneRecord,
 } from '../types'
 
-const api = () => window.electronAPI.tables
+const api = () => getElectronApi().tables
 
 export async function loadTables(token: string | null): Promise<TablesSnapshot> {
   const result = token ? await api().list(token) : await api().preview()
@@ -44,6 +47,42 @@ export async function saveTableLayout(
   return unwrap(await api().saveLayout(token, positions))
 }
 
+export async function createZone(token: string, input: ZoneFormInput): Promise<ZoneRecord> {
+  return unwrap(await api().createZone(token, input))
+}
+
+export async function updateZone(token: string, input: ZoneFormInput): Promise<ZoneRecord> {
+  return unwrap(await api().updateZone(token, input))
+}
+
+export async function deleteZone(token: string, zoneId: number): Promise<{ deleted: boolean }> {
+  return unwrap(await api().deleteZone(token, zoneId))
+}
+
+export async function assignTableWaiter(
+  token: string,
+  tableId: number,
+  userId: number | null,
+): Promise<DiningTableRecord> {
+  return unwrap(await api().assignWaiter(token, tableId, userId))
+}
+
+export async function assignZoneWaiter(
+  token: string,
+  zoneId: number,
+  userId: number | null,
+): Promise<{ zoneId: number; userId: number | null; tablesUpdated: number }> {
+  return unwrap(await api().assignZoneWaiter(token, zoneId, userId))
+}
+
+export async function setTableGuests(
+  token: string,
+  tableId: number,
+  guests: number,
+): Promise<DiningTableRecord> {
+  return unwrap(await api().setGuests(token, tableId, guests))
+}
+
 export async function createReservation(
   token: string,
   input: ReservationFormInput,
@@ -75,7 +114,13 @@ export async function cancelReservation(
 
 export async function openTableOrder(
   token: string,
-  input: { tableId: number; customerId: number | null; reservationId: number | null; note: string },
+  input: {
+    tableId: number
+    customerId: number | null
+    reservationId: number | null
+    guests?: number
+    note: string
+  },
 ): Promise<TableOrderRecord> {
   return unwrap(await api().orders.open(token, input))
 }
@@ -114,4 +159,18 @@ export async function splitBill(
   splits: SplitInput[],
 ): Promise<BillSplitRecord[]> {
   return unwrap(await api().splitBill(token, orderId, splits))
+}
+
+export async function printOrderBill(
+  token: string,
+  orderId: number,
+): Promise<TableOrderRecord> {
+  return unwrap(await api().printBill(token, orderId))
+}
+
+export async function unmergeTables(
+  token: string,
+  mergeId: number,
+): Promise<UnmergeResult> {
+  return unwrap(await api().unmerge(token, mergeId))
 }

@@ -1,4 +1,10 @@
-import type { OrderLineRecord, TableOrderRecord, TableStatus } from './types'
+import type {
+  DiningTableRecord,
+  OrderLineRecord,
+  ServiceStatus,
+  TableOrderRecord,
+  TableStatus,
+} from './types'
 
 export const TABLE_STATUSES: TableStatus[] = ['available', 'occupied', 'reserved', 'cleaning']
 
@@ -7,6 +13,34 @@ export const STATUS_LABELS: Record<TableStatus, string> = {
   occupied: 'Occupied',
   reserved: 'Reserved',
   cleaning: 'Cleaning',
+}
+
+export const SERVICE_STATUS_LABELS: Record<ServiceStatus, string> = {
+  free: 'Free',
+  occupied: 'Occupied',
+  ordered: 'Ordered',
+  bill_printed: 'Bill Printed',
+  paid: 'Paid',
+  reserved: 'Reserved',
+  cleaning: 'Cleaning',
+}
+
+/**
+ * DIN-02: derive the seven service states from the four persisted physical
+ * states plus the active order. Presentation-only; never stored.
+ */
+export function serviceStatusFor(
+  table: Pick<DiningTableRecord, 'status'>,
+  activeOrder: TableOrderRecord | undefined,
+): ServiceStatus {
+  if (table.status === 'cleaning') return 'cleaning'
+  if (table.status === 'reserved') return 'reserved'
+  if (table.status === 'available') return 'free'
+  if (!activeOrder) return 'occupied'
+  if (activeOrder.status === 'completed' && activeOrder.paymentStatus === 'paid') return 'paid'
+  if (activeOrder.billPrintedAt) return 'bill_printed'
+  if (activeOrder.lines.length > 0) return 'ordered'
+  return 'occupied'
 }
 
 export function formatCurrency(value: number): string {
@@ -75,8 +109,12 @@ export function activityLabel(action: string): string {
     transfer_out: 'Order transferred out',
     transfer_in: 'Order transferred in',
     table_merged: 'Tables merged',
+    table_unmerged: 'Tables unmerged',
     bill_split: 'Bill split',
+    bill_printed: 'Bill printed',
     order_completed: 'Order completed',
+    waiter_assigned: 'Waiter assigned',
+    guest_count_updated: 'Guest count updated',
   }
   return labels[action] ?? action.replace(/_/g, ' ')
 }

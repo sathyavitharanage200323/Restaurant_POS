@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { unwrap } from '../services/ipc'
+import { getElectronApi, unwrap } from '../services/ipc'
 import type { AuthIdentity } from '../types/electron-api'
 
 const TOKEN_KEY = 'restaurant_pos_session'
@@ -17,9 +17,9 @@ export function useAuth() {
         active = false
       }
     }
-    window.electronAPI.auth
-      .session(token)
-      .then((result) => {
+    void (async () => {
+      try {
+        const result = await getElectronApi().auth.session(token)
         if (!active) return
         if (result.ok) {
           setIdentity(result.data)
@@ -27,10 +27,12 @@ export function useAuth() {
           localStorage.removeItem(TOKEN_KEY)
           setToken(null)
         }
-      })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Unable to check session.')
-      })
+      } catch (cause: unknown) {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : 'Unable to check session.')
+        }
+      }
+    })()
     return () => {
       active = false
     }
@@ -39,7 +41,7 @@ export function useAuth() {
   const login = useCallback(async (username: string, password: string) => {
     setError(null)
     try {
-      const result = await window.electronAPI.auth.login(username, password)
+      const result = await getElectronApi().auth.login(username, password)
       const session = unwrap(result)
       localStorage.setItem(TOKEN_KEY, session.token)
       setToken(session.token)
@@ -56,7 +58,7 @@ export function useAuth() {
     async (input: { username: string; fullName: string; password: string }) => {
       setError(null)
       try {
-        unwrap(await window.electronAPI.auth.setupOwner(input))
+        unwrap(await getElectronApi().auth.setupOwner(input))
         return await login(input.username, input.password)
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : 'Unable to create the owner account.'
@@ -69,7 +71,11 @@ export function useAuth() {
 
   const logout = useCallback(async () => {
     if (token) {
-      await window.electronAPI.auth.logout(token).catch(() => undefined)
+      try {
+        await getElectronApi().auth.logout(token)
+      } catch {
+        // Local sign-out should still work if desktop IPC is unavailable.
+      }
     }
     localStorage.removeItem(TOKEN_KEY)
     setToken(null)

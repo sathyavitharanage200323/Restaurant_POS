@@ -181,6 +181,8 @@ export function AppShell() {
       onRequestSignIn={() => setSignInOpen(true)}
       initialStatus={route.tableStatus}
       focusReservations={route.focusReservations}
+      timersEnabled={effectiveIsEnabled('table_timers')}
+      minChargeEnabled={effectiveIsEnabled('table_min_charge')}
     />
   ) : (
     comingSoonPage

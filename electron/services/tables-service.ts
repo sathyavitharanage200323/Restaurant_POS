@@ -1,10 +1,15 @@
+import { recordAudit } from './audit-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
+import { isFeatureEnabled } from './feature-service'
 import {
   assertGeometry,
   assertTableNumberAvailable,
+  assertTableOperationAccess,
   getActiveOrderRow,
+  getStaffRow,
   getTableRow,
+  getWaiterSectionRow,
   getZone,
   readSnapshot,
   recordTableActivity,
@@ -12,15 +17,19 @@ import {
   TABLE_SHAPES,
   TABLE_STATUSES,
   toTable,
+  toZone,
 } from './tables-shared'
 import type {
   CreateTableInput,
+  CreateZoneInput,
   DiningTableRecord,
   LayoutPositionInput,
   TableShape,
   TableStatus,
   TablesSnapshot,
   UpdateTableInput,
+  UpdateZoneInput,
+  ZoneRecord,
 } from './tables-types'
 
 function objectInput(value: unknown, label: string): Record<string, unknown> {
@@ -62,6 +71,11 @@ function integer(value: unknown, label: string): number {
   return result
 }
 
+function optionalInteger(value: unknown, label: string): number | null {
+  if (value === null || value === undefined || value === '') return null
+  return integer(value, label)
+}
+
 function shape(value: unknown): TableShape {
   const result = text(value, 'Shape')
   if (!TABLE_SHAPES.includes(result as TableShape)) {
@@ -78,12 +92,43 @@ function status(value: unknown): TableStatus {
   return result as TableStatus
 }
 
-function parseCreateInput(value: unknown, excludeId?: number): CreateTableInput {
+function parseCreateInput(
+  value: unknown,
+  excludeId?: number,
+  fallback?: Pick<DiningTableRecord, 'waiterUserId' | 'waiterName' | 'guests' | 'minCharge'>,
+): CreateTableInput {
   const input = objectInput(value, 'Table')
   const seats = integer(input.seats, 'Seating capacity')
   if (seats < 1 || seats > 20) {
     throw new AppError('VALIDATION_ERROR', 'Seating capacity must be between 1 and 20.')
   }
+
+  const waiterUserId =
+    input.waiterUserId === undefined ? (fallback?.waiterUserId ?? null) : optionalInteger(input.waiterUserId, 'Waiter')
+  let waiterName =
+    input.waiterName === undefined ? (fallback?.waiterName ?? null) : nullableText(input.waiterName, 'Waiter')
+  if (waiterUserId !== null) {
+    const staff = getStaffRow(waiterUserId)
+    if (!staff) throw new AppError('VALIDATION_ERROR', 'The selected waiter is not an active user.')
+    waiterName = staff.full_name
+  }
+
+  const guests = input.guests === undefined ? (fallback?.guests ?? 0) : integer(input.guests, 'Guests')
+  if (guests < 0 || guests > seats) {
+    throw new AppError('VALIDATION_ERROR', 'Guest count must be between 0 and the seating capacity.')
+  }
+
+  const minCharge = input.minCharge === undefined ? (fallback?.minCharge ?? 0) : number(input.minCharge, 'Minimum charge')
+  if (minCharge < 0 || !Number.isFinite(minCharge)) {
+    throw new AppError('VALIDATION_ERROR', 'Minimum charge cannot be negative.')
+  }
+  if (minCharge > 0 && !isFeatureEnabled('table_min_charge')) {
+    throw new AppError(
+      'FEATURE_DISABLED',
+      'Enable the table minimum charge feature before setting a minimum charge.',
+    )
+  }
+
   const parsed: CreateTableInput = {
     number: text(input.number, 'Table number').toUpperCase(),
     shape: shape(input.shape),
@@ -94,8 +139,11 @@ function parseCreateInput(value: unknown, excludeId?: number): CreateTableInput 
     y: number(input.y, 'Y position'),
     width: number(input.width, 'Width'),
     height: number(input.height, 'Height'),
-    waiterName: nullableText(input.waiterName, 'Waiter'),
-    notes: nullableText(input.notes, 'Notes'),
+    waiterUserId,
+    waiterName,
+    guests,
+    minCharge,
+    notes: input.notes === undefined ? null : nullableText(input.notes, 'Notes'),
   }
   if (!getZone(parsed.zoneId)) {
     throw new AppError('VALIDATION_ERROR', 'Unknown zone.')
@@ -114,7 +162,14 @@ function parseCreateInput(value: unknown, excludeId?: number): CreateTableInput 
 function parseUpdateInput(value: unknown): UpdateTableInput {
   const input = objectInput(value, 'Table')
   const id = integer(input.id, 'Table id')
-  const parsed = parseCreateInput(value, id)
+  const current = getTableRow(id)
+  if (!current) throw new AppError('NOT_FOUND', 'Table was not found.')
+  const parsed = parseCreateInput(value, id, {
+    waiterUserId: current.waiter_user_id,
+    waiterName: current.waiter_name,
+    guests: current.guests,
+    minCharge: current.min_charge,
+  })
   return { ...parsed, id }
 }
 
@@ -132,10 +187,14 @@ export function createTable(token: unknown, value: unknown): DiningTableRecord {
   const actor = requireTablesActor(token, 'tables.manage')
   const input = parseCreateInput(value)
   return sqliteAdapter.transaction(() => {
+    const section = input.waiterUserId === null ? getWaiterSectionRow(input.zoneId) : undefined
+    const waiterUserId = input.waiterUserId ?? section?.user_id ?? null
+    const waiterName = input.waiterUserId === null && section ? section.user_name : input.waiterName
     const created = sqliteAdapter.execute(
       `INSERT INTO dining_tables
-        (number, shape, seats, zone_id, status, x, y, width, height, waiter_name, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (number, shape, seats, zone_id, status, x, y, width, height,
+         waiter_user_id, waiter_name, guests, min_charge, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         input.number,
         input.shape,
@@ -146,7 +205,10 @@ export function createTable(token: unknown, value: unknown): DiningTableRecord {
         input.y,
         input.width,
         input.height,
-        input.waiterName,
+        waiterUserId,
+        waiterName,
+        input.guests ?? 0,
+        input.minCharge ?? 0,
         input.notes,
       ],
     )
@@ -196,7 +258,8 @@ export function updateTable(token: unknown, value: unknown): DiningTableRecord {
     sqliteAdapter.execute(
       `UPDATE dining_tables
          SET number = ?, shape = ?, seats = ?, zone_id = ?, status = ?, x = ?, y = ?,
-             width = ?, height = ?, waiter_name = ?, notes = ?, updated_at = datetime('now')
+             width = ?, height = ?, waiter_user_id = ?, waiter_name = ?, guests = ?,
+             min_charge = ?, notes = ?, updated_at = datetime('now')
        WHERE id = ?`,
       [
         input.number,
@@ -208,7 +271,10 @@ export function updateTable(token: unknown, value: unknown): DiningTableRecord {
         input.y,
         input.width,
         input.height,
+        input.waiterUserId ?? null,
         input.waiterName,
+        input.guests ?? 0,
+        input.minCharge ?? 0,
         input.notes,
         input.id,
       ],
@@ -360,5 +426,226 @@ export function saveTableLayout(token: unknown, value: unknown): DiningTableReco
       )
     }
     return rows.map(({ position }) => toTable(getTableRow(position.id)!))
+  })
+}
+
+function zoneKeyFrom(name: string): string {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  return base.length > 0 ? base : 'zone'
+}
+
+function parseZoneInput(value: unknown, excludeId?: number): CreateZoneInput {
+  const input = objectInput(value, 'Area')
+  const name = text(input.name, 'Area name')
+  if (name.length > 60) {
+    throw new AppError('VALIDATION_ERROR', 'Area name must be 60 characters or fewer.')
+  }
+  const sortOrder = input.sortOrder === undefined ? 0 : integer(input.sortOrder, 'Sort order')
+  if (sortOrder < 0 || sortOrder > 999) {
+    throw new AppError('VALIDATION_ERROR', 'Sort order must be between 0 and 999.')
+  }
+  const key = input.key === undefined || input.key === null ? zoneKeyFrom(name) : text(input.key, 'Area key')
+  const existing = sqliteAdapter.queryOne<{ id: number }>('SELECT id FROM zones WHERE key = ?', [key])
+  if (existing && existing.id !== excludeId) {
+    throw new AppError('VALIDATION_ERROR', `Area key "${key}" is already in use.`)
+  }
+  return {
+    key,
+    name,
+    description: nullableText(input.description, 'Area description'),
+    sortOrder,
+  }
+}
+
+export function createZone(token: unknown, value: unknown): ZoneRecord {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const input = parseZoneInput(value)
+  return sqliteAdapter.transaction(() => {
+    const created = sqliteAdapter.execute(
+      `INSERT INTO zones (key, name, description, sort_order) VALUES (?, ?, ?, ?)`,
+      [input.key, input.name, input.description, input.sortOrder],
+    )
+    const zoneId = created.lastInsertRowid
+    recordAudit({
+      userId: actor.userId,
+      action: 'tables.area_created',
+      module: 'tables',
+      recordRef: `zone:${zoneId}`,
+      after: { key: input.key, name: input.name },
+    })
+    return toZone(getZone(zoneId)!)
+  })
+}
+
+export function updateZone(token: unknown, value: unknown): ZoneRecord {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const input = objectInput(value, 'Area')
+  const id = integer(input.id, 'Area id')
+  const parsed: UpdateZoneInput = { ...parseZoneInput(value, id), id }
+  return sqliteAdapter.transaction(() => {
+    const current = getZone(id)
+    if (!current) throw new AppError('NOT_FOUND', 'Area was not found.')
+    sqliteAdapter.execute(
+      `UPDATE zones SET key = ?, name = ?, description = ?, sort_order = ? WHERE id = ?`,
+      [parsed.key, parsed.name, parsed.description, parsed.sortOrder, id],
+    )
+    recordAudit({
+      userId: actor.userId,
+      action: 'tables.area_updated',
+      module: 'tables',
+      recordRef: `zone:${id}`,
+      before: { key: current.key, name: current.name },
+      after: { key: parsed.key, name: parsed.name },
+    })
+    return toZone(getZone(id)!)
+  })
+}
+
+export function deleteZone(token: unknown, zoneIdValue: unknown): { deleted: boolean } {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const zoneId = integer(zoneIdValue, 'Area id')
+  return sqliteAdapter.transaction(() => {
+    const zone = getZone(zoneId)
+    if (!zone) throw new AppError('NOT_FOUND', 'Area was not found.')
+    const tableCount = sqliteAdapter.queryOne<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM dining_tables WHERE zone_id = ?',
+      [zoneId],
+    )!.count
+    if (tableCount > 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Move or remove the ${tableCount} table(s) in ${zone.name} before deleting the area.`,
+      )
+    }
+    sqliteAdapter.execute('DELETE FROM waiter_sections WHERE zone_id = ?', [zoneId])
+    sqliteAdapter.execute('DELETE FROM zones WHERE id = ?', [zoneId])
+    recordAudit({
+      userId: actor.userId,
+      action: 'tables.area_deleted',
+      module: 'tables',
+      recordRef: `zone:${zoneId}`,
+      before: { key: zone.key, name: zone.name },
+    })
+    return { deleted: true }
+  })
+}
+
+/** DIN-04: assign a waiter to one table. Reassignment needs the assign permission. */
+export function assignTableWaiter(
+  token: unknown,
+  tableIdValue: unknown,
+  userIdValue: unknown,
+): DiningTableRecord {
+  const actor = requireTablesActor(token, 'tables.assign_waiter')
+  const tableId = integer(tableIdValue, 'Table id')
+  const userId = optionalInteger(userIdValue, 'Waiter')
+  return sqliteAdapter.transaction(() => {
+    const table = getTableRow(tableId)
+    if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+    const staff = userId === null ? null : getStaffRow(userId)
+    if (userId !== null && !staff) {
+      throw new AppError('VALIDATION_ERROR', 'The selected waiter is not an active user.')
+    }
+    sqliteAdapter.execute(
+      `UPDATE dining_tables
+          SET waiter_user_id = ?, waiter_name = ?, updated_at = datetime('now')
+        WHERE id = ?`,
+      [staff?.id ?? null, staff?.full_name ?? null, tableId],
+    )
+    recordTableActivity(
+      tableId,
+      'waiter_assigned',
+      table.status,
+      table.status,
+      { waiterUserId: staff?.id ?? null, waiterName: staff?.full_name ?? null },
+      actor,
+      getActiveOrderRow(tableId)?.id ?? null,
+    )
+    return toTable(getTableRow(tableId)!)
+  })
+}
+
+/** DIN-04: assign a responsible waiter to a whole area/section. */
+export function assignZoneWaiter(
+  token: unknown,
+  zoneIdValue: unknown,
+  userIdValue: unknown,
+): { zoneId: number; userId: number | null; tablesUpdated: number } {
+  const actor = requireTablesActor(token, 'tables.assign_waiter')
+  const zoneId = integer(zoneIdValue, 'Area id')
+  const userId = optionalInteger(userIdValue, 'Waiter')
+  return sqliteAdapter.transaction(() => {
+    const zone = getZone(zoneId)
+    if (!zone) throw new AppError('NOT_FOUND', 'Area was not found.')
+    const staff = userId === null ? null : getStaffRow(userId)
+    if (userId !== null && !staff) {
+      throw new AppError('VALIDATION_ERROR', 'The selected waiter is not an active user.')
+    }
+    if (staff) {
+      sqliteAdapter.execute(
+        `INSERT INTO waiter_sections (zone_id, user_id) VALUES (?, ?)
+         ON CONFLICT(zone_id) DO UPDATE SET user_id = excluded.user_id`,
+        [zoneId, staff.id],
+      )
+    } else {
+      sqliteAdapter.execute('DELETE FROM waiter_sections WHERE zone_id = ?', [zoneId])
+    }
+    sqliteAdapter.execute(
+      `UPDATE dining_tables
+          SET waiter_user_id = ?, waiter_name = ?, updated_at = datetime('now')
+        WHERE zone_id = ?`,
+      [staff?.id ?? null, staff?.full_name ?? null, zoneId],
+    )
+    const tablesUpdated = sqliteAdapter.queryOne<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM dining_tables WHERE zone_id = ?',
+      [zoneId],
+    )!.count
+    recordAudit({
+      userId: actor.userId,
+      action: 'tables.section_waiter_assigned',
+      module: 'tables',
+      recordRef: `zone:${zoneId}`,
+      after: { userId: staff?.id ?? null, userName: staff?.full_name ?? null, tablesUpdated },
+    })
+    return { zoneId, userId: staff?.id ?? null, tablesUpdated }
+  })
+}
+
+export function setTableGuests(
+  token: unknown,
+  tableIdValue: unknown,
+  guestsValue: unknown,
+): DiningTableRecord {
+  const actor = requireTablesActor(token, 'tables.operate')
+  const tableId = integer(tableIdValue, 'Table id')
+  const guests = integer(guestsValue, 'Guests')
+  return sqliteAdapter.transaction(() => {
+    const table = getTableRow(tableId)
+    if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+    assertTableOperationAccess(actor, tableId)
+    if (table.status !== 'occupied' && table.status !== 'reserved') {
+      throw new AppError('VALIDATION_ERROR', 'Guest count can only be set for an occupied or reserved table.')
+    }
+    if (guests < 1 || guests > table.seats) {
+      throw new AppError('VALIDATION_ERROR', `Guests must be between 1 and ${table.seats}.`)
+    }
+    sqliteAdapter.execute(
+      `UPDATE dining_tables SET guests = ?, updated_at = datetime('now') WHERE id = ?`,
+      [guests, tableId],
+    )
+    recordTableActivity(
+      tableId,
+      'guest_count_updated',
+      table.status,
+      table.status,
+      { guests, previous: table.guests },
+      actor,
+      getActiveOrderRow(tableId)?.id ?? null,
+    )
+    return toTable(getTableRow(tableId)!)
   })
 }

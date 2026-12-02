@@ -2,9 +2,7 @@ import { useMemo, useState } from 'react'
 
 import { AppIcon } from '../../../components/common/AppIcon'
 import type { DiningTableRecord, ReservationRecord } from '../types'
-import { dateInputValue, formatTime, initials } from '../utils'
-
-type ReservationTab = 'all' | 'upcoming' | 'dine' | 'walkins'
+import { formatTime, initials } from '../utils'
 
 interface ReservationsPanelProps {
   reservations: ReservationRecord[]
@@ -16,59 +14,62 @@ interface ReservationsPanelProps {
   onCancel: (reservation: ReservationRecord) => void
 }
 
-const TABS: Array<{ key: ReservationTab; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'dine', label: 'On Dine' },
-  { key: 'walkins', label: 'Walk-ins' },
-]
-
 export function ReservationsPanel({
   reservations,
-  tables,
+  tables: _tables,
   canManage,
   onNew,
   onAssign,
   onSeat,
   onCancel,
 }: ReservationsPanelProps) {
-  const [tab, setTab] = useState<ReservationTab>('all')
-  const [date, setDate] = useState(dateInputValue)
-  const [search, setSearch] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [activeFilter, setActiveFilter] = useState<'reserved' | 'checkedin' | null>(null)
+  const [selectedReservationId, setSelectedReservationId] = useState<number | null>(null)
 
-  const tableNumbers = useMemo(
-    () => new Map(tables.map((table) => [table.id, table.number])),
-    [tables],
-  )
+  const reservedCount = reservations.filter((r) => r.status === 'upcoming').length
+  const checkedInCount = reservations.filter((r) => r.status === 'seated').length
 
   const visible = useMemo(() => {
-    const term = search.trim().toLowerCase()
+    const term = searchTerm.trim().toLowerCase()
     return reservations
-      .filter((reservation) => {
-        const matchesDate =
-          date === '' || new Date(reservation.reservationAt.replace(' ', 'T')).toDateString() ===
-            new Date(`${date}T00:00:00`).toDateString()
-        const matchesTab =
-          tab === 'all' ||
-          (tab === 'upcoming' && reservation.status === 'upcoming') ||
-          (tab === 'dine' && reservation.status === 'seated') ||
-          (tab === 'walkins' && reservation.customerName.toLowerCase().includes('walk-in'))
-        const matchesSearch =
-          term === '' ||
-          reservation.customerName.toLowerCase().includes(term) ||
-          (reservation.customerPhone ?? '').includes(term) ||
-          (reservation.tableName ?? '').toLowerCase().includes(term)
-        return matchesDate && matchesTab && matchesSearch && reservation.status !== 'cancelled'
+      .filter((r) => {
+        if (r.status === 'cancelled' || r.status === 'completed' || r.status === 'no_show')
+          return false
+        if (activeFilter === 'reserved' && r.status !== 'upcoming') return false
+        if (activeFilter === 'checkedin' && r.status !== 'seated') return false
+        if (term !== '') {
+          const haystack = `${r.customerName} ${r.tableName ?? ''}`.toLowerCase()
+          if (!haystack.includes(term)) return false
+        }
+        return true
       })
-      .sort((a, b) => b.reservationAt.localeCompare(a.reservationAt))
-  }, [date, reservations, search, tab])
+      .sort((a, b) => a.reservationAt.localeCompare(b.reservationAt))
+  }, [reservations, activeFilter, searchTerm])
+
+  // Group by time label
+  const groups = new Map<string, ReservationRecord[]>()
+  for (const r of visible) {
+    const key = formatTime(r.reservationAt)
+    const bucket = groups.get(key) ?? []
+    bucket.push(r)
+    groups.set(key, bucket)
+  }
+
+  const selectedReservation =
+    selectedReservationId !== null
+      ? reservations.find((r) => r.id === selectedReservationId) ?? null
+      : null
+
+  // _tables is kept in the signature for interface compatibility; suppress unused warning via underscore prefix
+  void _tables
 
   return (
     <section className="tables-panel tables-reservations" aria-label="Reservations">
       <header className="tables-panel-header">
         <div>
           <h2>Reservations</h2>
-          <span>{reservations.filter((item) => item.status === 'upcoming').length} upcoming today</span>
+          <span>{reservedCount} upcoming · {checkedInCount} seated</span>
         </div>
         <button
           type="button"
@@ -82,117 +83,120 @@ export function ReservationsPanel({
         </button>
       </header>
 
-      <div className="tables-reservation-tabs" role="tablist" aria-label="Reservation filters">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.key}
-            className={tab === item.key ? 'is-active' : ''}
-            onClick={() => setTab(item.key)}
-          >
-            {item.label}
-          </button>
-        ))}
+      {/* Search bar */}
+      <div className="tables-res-search">
+        <AppIcon name="search" size={14} />
+        <input
+          type="search"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search guest or table"
+          aria-label="Search reservations"
+        />
       </div>
 
-      <div className="tables-reservation-filters">
-        <label className="tables-field-icon" title="Reservation date">
-          <AppIcon name="calendar" size={14} />
-          <input
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            aria-label="Reservation date"
-          />
-        </label>
-        <label className="tables-field-icon" title="Search reservations">
-          <AppIcon name="search" size={14} />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search guest or phone"
-            aria-label="Search reservations"
-          />
-        </label>
+      {/* Filter pills */}
+      <div className="tables-res-filter-pills">
+        <button
+          type="button"
+          className={`tables-res-pill${activeFilter === 'reserved' ? ' is-active' : ''}`}
+          onClick={() => setActiveFilter(activeFilter === 'reserved' ? null : 'reserved')}
+          aria-pressed={activeFilter === 'reserved'}
+        >
+          Reserved ({reservedCount})
+        </button>
+        <button
+          type="button"
+          className={`tables-res-pill${activeFilter === 'checkedin' ? ' is-active' : ''}`}
+          onClick={() => setActiveFilter(activeFilter === 'checkedin' ? null : 'checkedin')}
+          aria-pressed={activeFilter === 'checkedin'}
+        >
+          Checked-in ({checkedInCount})
+        </button>
       </div>
 
-      <div className="tables-reservation-list">
+      {/* Reservation list */}
+      <div className="tables-res-list">
         {visible.length === 0 ? (
           <div className="tables-empty tables-empty-small">
             <AppIcon name="calendar" size={20} />
             <strong>No reservations</strong>
-            <span>Try another date or create a new reservation.</span>
+            <span>Try another filter or create a new reservation.</span>
           </div>
         ) : (
-          visible.map((reservation) => (
-            <article key={reservation.id} className="tables-reservation-card">
-              <div className="tables-reservation-top">
-                <span className="tables-avatar">{initials(reservation.customerName)}</span>
-                <div className="tables-reservation-copy">
-                  <strong>{reservation.customerName}</strong>
-                  <span>
-                    <AppIcon name="clock" size={12} />
-                    {formatTime(reservation.reservationAt)} · {reservation.guests} guests
+          Array.from(groups.entries()).map(([timeLabel, rows]) => (
+            <div key={timeLabel}>
+              <div className="tables-res-time-group">{timeLabel}</div>
+              {rows.map((r) => (
+                <div
+                  key={r.id}
+                  className={`tables-res-row${selectedReservationId === r.id ? ' is-selected' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    setSelectedReservationId(r.id === selectedReservationId ? null : r.id)
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setSelectedReservationId(r.id === selectedReservationId ? null : r.id)
+                    }
+                  }}
+                  aria-pressed={selectedReservationId === r.id}
+                >
+                  <span className="tables-res-badge">
+                    {r.tableName
+                      ? `T${r.tableName.replace(/\D/g, '')}`
+                      : initials(r.customerName)}
+                  </span>
+                  <span className="tables-res-row-info">
+                    <strong>{r.customerName}</strong>
+                    <span>
+                      {r.guests} person{r.guests !== 1 ? 's' : ''}
+                    </span>
+                  </span>
+                  <span className={`tables-reservation-status is-${r.status}`}>
+                    {r.status === 'seated' ? 'Checked-in' : r.status === 'upcoming' ? 'Reserved' : r.status === 'completed' ? 'Done' : r.status === 'cancelled' ? 'Cancelled' : 'No-show'}
                   </span>
                 </div>
-                <span className={`tables-reservation-status is-${reservation.status}`}>
-                  {reservation.status === 'seated' ? 'On dine' : reservation.status}
-                </span>
-              </div>
-              <div className="tables-reservation-meta">
-                <span title="Assigned table">
-                  <AppIcon name="tables" size={12} />
-                  {reservation.tableName ?? tableNumbers.get(reservation.tableId ?? -1) ?? 'Unassigned'}
-                </span>
-                {reservation.customerPhone ? (
-                  <span title="Phone">{reservation.customerPhone}</span>
-                ) : null}
-                <span className={`tables-payment is-${reservation.paymentStatus}`}>
-                  {reservation.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
-                </span>
-              </div>
-              {reservation.notes ? <p className="tables-reservation-note">{reservation.notes}</p> : null}
-              {canManage ? (
-                <div className="tables-reservation-actions">
-                  {reservation.status === 'upcoming' ? (
-                    <>
-                      <button type="button" onClick={() => onAssign(reservation)} title="Assign table">
-                        <AppIcon name="tables" size={13} /> Assign
-                      </button>
-                      {reservation.tableId !== null ? (
-                        <button
-                          type="button"
-                          className="is-strong"
-                          onClick={() => onSeat(reservation)}
-                          title="Seat guest and open order"
-                        >
-                          <AppIcon name="check" size={13} /> Seat
-                        </button>
-                      ) : null}
-                    </>
-                  ) : null}
-                  {reservation.status === 'seated' ? (
-                    <span className="tables-reservation-live">
-                      <AppIcon name="activity" size={12} /> Seated
-                    </span>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="is-quiet"
-                    onClick={() => onCancel(reservation)}
-                    title="Cancel reservation"
-                  >
-                    <AppIcon name="close" size={13} />
-                  </button>
-                </div>
-              ) : null}
-            </article>
+              ))}
+            </div>
           ))
         )}
       </div>
+
+      {/* Bottom actions */}
+      {selectedReservation && canManage ? (
+        <div className="tables-res-actions">
+          <button
+            type="button"
+            className="tables-secondary-button"
+            onClick={() => {
+              onCancel(selectedReservation)
+              setSelectedReservationId(null)
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="tables-primary-button"
+            onClick={() => {
+              if (
+                selectedReservation.status === 'upcoming' &&
+                selectedReservation.tableId !== null
+              ) {
+                onSeat(selectedReservation)
+              } else {
+                onAssign(selectedReservation)
+              }
+              setSelectedReservationId(null)
+            }}
+          >
+            {selectedReservation.status === 'upcoming' && selectedReservation.tableId !== null ? 'Check-in' : 'Assign'}
+          </button>
+        </div>
+      ) : null}
     </section>
   )
 }

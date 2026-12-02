@@ -3,6 +3,7 @@ import { requirePermission } from './auth-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import {
+  assertTableOperationAccess,
   getActiveOrderRow,
   getTableRow,
   readSnapshot,
@@ -112,7 +113,10 @@ export function createReservation(token: unknown, value: unknown): ReservationRe
   const actor = requireTablesActor(token, 'reservations.manage')
   const input = parseCreateInput(value)
   return sqliteAdapter.transaction(() => {
-    if (input.tableId !== null) assertTableAssignable(input.tableId, input.guests)
+    if (input.tableId !== null) {
+      assertTableOperationAccess(actor, input.tableId)
+      assertTableAssignable(input.tableId, input.guests)
+    }
     const customer = sqliteAdapter.execute(
       `INSERT INTO customers (name, phone, notes) VALUES (?, ?, ?)`,
       [input.customerName, input.phone, input.notes],
@@ -162,6 +166,10 @@ export function assignReservation(token: unknown, reservationIdValue: unknown, t
     if (!['upcoming', 'seated'].includes(reservation.status)) {
       throw new AppError('VALIDATION_ERROR', 'Only active reservations can be assigned.')
     }
+    if (reservation.table_id !== null) {
+      assertTableOperationAccess(actor, reservation.table_id)
+    }
+    assertTableOperationAccess(actor, tableId)
     assertTableAssignable(tableId, reservation.guests)
 
     if (reservation.table_id !== null && reservation.table_id !== tableId) {
@@ -211,6 +219,7 @@ export function seatReservation(token: unknown, reservationIdValue: unknown) {
     }
     const table = getTableRow(reservation.table_id)
     if (!table) throw new AppError('NOT_FOUND', 'Assigned table was not found.')
+    assertTableOperationAccess(actor, table.id)
     if (getActiveOrderRow(table.id)) {
       throw new AppError('VALIDATION_ERROR', `${table.number} already has an active order.`)
     }
@@ -268,6 +277,7 @@ export function cancelReservation(token: unknown, reservationIdValue: unknown): 
       [reservationId],
     )
     if (reservation.table_id !== null) {
+      assertTableOperationAccess(actor, reservation.table_id)
       const activeOrder = getActiveOrderRow(reservation.table_id)
       if (!activeOrder) {
         sqliteAdapter.execute(

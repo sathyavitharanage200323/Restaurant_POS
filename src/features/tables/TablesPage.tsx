@@ -10,6 +10,7 @@ import {
   SplitDialog,
   TableDialog,
   TableSelectionDialog,
+  ZoneDialog,
 } from './components/Dialogs'
 import { FloorPlan, type PositionDraft } from './components/FloorPlan'
 import { ReservationsPanel } from './components/ReservationsPanel'
@@ -21,9 +22,11 @@ import type {
   ReservationRecord,
   SplitInput,
   TableFormInput,
+  TableMergeRecord,
   TableOrderRecord,
   TableStatus,
   ToastMessage,
+  ZoneFormInput,
 } from './types'
 import { STATUS_LABELS } from './utils'
 import './tables.css'
@@ -35,10 +38,13 @@ interface TablesPageProps {
   onRequestSignIn: () => void
   initialStatus?: string | null
   focusReservations?: boolean
+  timersEnabled?: boolean
+  minChargeEnabled?: boolean
 }
 
 type ModalState =
   | { kind: 'table'; table: DiningTableRecord | null }
+  | { kind: 'zones' }
   | { kind: 'reservation' }
   | { kind: 'transfer'; table: DiningTableRecord }
   | { kind: 'merge'; table: DiningTableRecord }
@@ -71,6 +77,8 @@ export function TablesPage({
   onRequestSignIn,
   initialStatus,
   focusReservations = false,
+  timersEnabled = false,
+  minChargeEnabled = false,
 }: TablesPageProps) {
   const { snapshot, loading, busy, error, load, mutate, clearError } = useTablesData(token)
   const [zoneKey, setZoneKey] = useState('')
@@ -90,8 +98,10 @@ export function TablesPage({
 
   const permissions = identity?.permissions ?? EMPTY_PERMISSIONS
   const canManage = permissions.includes('tables.manage')
+  const canOperate = canManage || permissions.includes('tables.operate')
+  const canAssignWaiter = canManage || permissions.includes('tables.assign_waiter')
   const canReserve = permissions.includes('reservations.manage')
-  const canPrint = permissions.includes('billing.print')
+  const canPrint = canOperate
   const signedIn = token !== null && identity !== null
 
   const pushToast = useCallback((tone: ToastMessage['tone'], message: string) => {
@@ -218,16 +228,42 @@ export function TablesPage({
   function openOrder(table: DiningTableRecord) {
     const reservation = snapshot?.reservations.find((item) => item.id === table.activeReservationId)
     requireWrite(
-      'tables.manage',
+      'tables.operate',
       () =>
         api.openTableOrder(token!, {
           tableId: table.id,
           customerId: reservation?.customerId ?? null,
           reservationId: reservation?.id ?? null,
+          guests: table.guests > 0 ? table.guests : reservation?.guests ?? 1,
           note: '',
         }),
       `Order opened for ${table.number}.`,
       false,
+    )
+  }
+
+  function printBill(order: TableOrderRecord) {
+    if (!signedIn || !canPrint) {
+      pushToast('info', 'Sign in with table service access to print a bill.')
+      onRequestSignIn()
+      return
+    }
+    void mutate(() => api.printOrderBill(token!, order.id)).then((result) => {
+      if (result.ok) {
+        pushToast('success', `${order.orderNo} marked Bill Printed.`)
+        window.setTimeout(() => window.print(), 80)
+      } else {
+        pushToast('error', result.error ?? 'Unable to print the bill.')
+      }
+    })
+  }
+
+  function activeMergeFor(table: DiningTableRecord | null): TableMergeRecord | null {
+    if (!table) return null
+    return (
+      snapshot?.merges.find(
+        (merge) => merge.status === 'active' && merge.tableIds.includes(table.id),
+      ) ?? null
     )
   }
 
@@ -345,6 +381,7 @@ export function TablesPage({
             zones={snapshot.zones}
             tables={snapshot.tables}
             orders={snapshot.orders}
+            reservations={snapshot.reservations}
             activeZoneKey={activeZoneKey}
             onZoneChange={setZoneKey}
             selectedId={effectiveSelectedId}
@@ -366,8 +403,10 @@ export function TablesPage({
             }
             canEdit={canManage}
             busy={busy}
+            timersEnabled={timersEnabled}
             onAddTable={() => setModal({ kind: 'table', table: null })}
             onEditTable={(table) => setModal({ kind: 'table', table })}
+            onManageZones={() => setModal({ kind: 'zones' })}
             onDeleteTable={(table) =>
               setModal({
                 kind: 'confirm',
@@ -388,15 +427,21 @@ export function TablesPage({
             orders={snapshot.orders}
             reservations={snapshot.reservations}
             activities={snapshot.activities}
+            staff={snapshot.staff}
+            activeMerge={activeMergeFor(selectedTable)}
             canManage={canManage && !editMode}
+            canOperate={canOperate && !editMode}
+            canAssignWaiter={canAssignWaiter && !editMode}
             canPrint={canPrint}
+            timersEnabled={timersEnabled}
+            minChargeEnabled={minChargeEnabled}
             busy={busy}
             onNavigate={onNavigate}
             onEdit={(table) => setModal({ kind: 'table', table })}
             onOpenOrder={openOrder}
             onAdvanceOrder={(order, status) =>
               requireWrite(
-                'tables.manage',
+                'tables.operate',
                 () => api.advanceOrder(token!, order.id, status),
                 `${order.orderNo} updated.`,
               )
@@ -417,6 +462,37 @@ export function TablesPage({
                 () => api.setTableStatus(token!, table.id, status),
                 `${table.number} marked ${STATUS_LABELS[status].toLowerCase()}.`,
               )
+            }
+            onAssignWaiter={(table, userId) =>
+              requireWrite(
+                'tables.assign_waiter',
+                () => api.assignTableWaiter(token!, table.id, userId),
+                userId === null
+                  ? `${table.number} waiter cleared.`
+                  : `${table.number} assigned to ${snapshot?.staff.find((member) => member.id === userId)?.fullName ?? 'waiter'}.`,
+                false,
+              )
+            }
+            onSetGuests={(table, guests) =>
+              requireWrite(
+                'tables.operate',
+                () => api.setTableGuests(token!, table.id, guests),
+                `${table.number} set to ${guests} guest${guests === 1 ? '' : 's'}.`,
+                false,
+              )
+            }
+            onPrintBill={printBill}
+            onUnmerge={(merge) =>
+              setModal({
+                kind: 'confirm',
+                title: `Unmerge ${merge.mergeNo}`,
+                message:
+                  'Restore the original orders for each table? The merged bill is closed and cannot be paid afterwards.',
+                confirmLabel: 'Unmerge tables',
+                action: async () => {
+                  await api.unmergeTables(token!, merge.id)
+                },
+              })
             }
           />
         </div>
@@ -439,11 +515,56 @@ export function TablesPage({
         ))}
       </div>
 
+      {modal?.kind === 'zones' ? (
+        <ZoneDialog
+          zones={snapshot?.zones ?? []}
+          staff={snapshot?.staff ?? []}
+          waiterSections={snapshot?.waiterSections ?? []}
+          canAssignWaiter={canAssignWaiter}
+          busy={busy}
+          onClose={() => setModal(null)}
+          onSave={(input: ZoneFormInput) =>
+            requireWrite(
+              'tables.manage',
+              () =>
+                input.id
+                  ? api.updateZone(token!, input)
+                  : api.createZone(token!, input),
+              input.id ? `Area ${input.name} updated.` : `Area ${input.name} added.`,
+              false,
+            )
+          }
+          onDelete={(zone) =>
+            setModal({
+              kind: 'confirm',
+              title: `Delete ${zone.name}`,
+              message: `Delete the ${zone.name} area? Move its tables to another area first.`,
+              confirmLabel: 'Delete area',
+              action: async () => {
+                await api.deleteZone(token!, zone.id)
+              },
+            })
+          }
+          onAssignWaiter={(zone, userId) =>
+            requireWrite(
+              'tables.assign_waiter',
+              () => api.assignZoneWaiter(token!, zone.id, userId),
+              userId === null
+                ? `${zone.name} section waiter cleared.`
+                : `${zone.name} assigned to ${snapshot?.staff.find((member) => member.id === userId)?.fullName ?? 'waiter'}.`,
+              false,
+            )
+          }
+        />
+      ) : null}
+
       {modal?.kind === 'table' ? (
         <TableDialog
           table={modal.table}
           zones={snapshot?.zones ?? []}
+          staff={snapshot?.staff ?? []}
           tableCount={snapshot?.tables.length ?? 0}
+          minChargeEnabled={minChargeEnabled}
           busy={busy}
           onClose={() => setModal(null)}
           onSave={(input: TableFormInput) =>
@@ -485,7 +606,7 @@ export function TablesPage({
           onClose={() => setModal(null)}
           onConfirm={(tableId) =>
             requireWrite(
-              'tables.manage',
+              'tables.operate',
               () => api.transferTable(token!, modal.table.id, tableId),
               `Order transferred to ${snapshot?.tables.find((table) => table.id === tableId)?.number ?? 'new table'}.`,
             )

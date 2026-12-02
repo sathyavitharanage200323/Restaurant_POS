@@ -3,7 +3,7 @@ import { requirePermission, type AuthIdentity } from './auth-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import { assertFeatureWritable } from './feature-service'
-import type { ActorContext } from './rbac-service'
+import { getRolesForUser, type ActorContext } from './rbac-service'
 import type {
   BillSplitRecord,
   CustomerRecord,
@@ -14,8 +14,11 @@ import type {
   TableMergeRecord,
   TableOrderRecord,
   TableShape,
+  TableStaffRecord,
   TableStatus,
   TablesSnapshot,
+  ServiceStatus,
+  WaiterSectionRecord,
   ZoneRecord,
 } from './tables-types'
 
@@ -40,8 +43,12 @@ interface TableRow {
   y: number
   width: number
   height: number
+  waiter_user_id: number | null
   waiter_name: string | null
   occupancy_started_at: string | null
+  last_order_at: string | null
+  guests: number
+  min_charge: number
   active_reservation_id: number | null
   notes: string | null
 }
@@ -99,6 +106,7 @@ interface OrderRow {
   is_split: number
   merged_into_order_id: number | null
   created_at: string
+  bill_printed_at: string | null
   completed_at: string | null
 }
 
@@ -133,6 +141,19 @@ interface MergeRow {
   created_at: string
 }
 
+interface StaffRow {
+  id: number
+  username: string
+  full_name: string
+}
+
+interface WaiterSectionRow {
+  zone_id: number
+  zone_name: string
+  user_id: number
+  user_name: string
+}
+
 export const TABLE_STATUSES: TableStatus[] = ['available', 'occupied', 'reserved', 'cleaning']
 export const TABLE_SHAPES: TableShape[] = ['round', 'square', 'rectangle']
 
@@ -144,6 +165,23 @@ export function requireTablesActor(token: unknown, permission = 'tables.view'): 
 
 export function isActiveOrderStatus(status: string): boolean {
   return status === 'new' || status === 'preparing' || status === 'ready'
+}
+
+/**
+ * DIN-04: a table assigned to another waiter may only be changed by that
+ * waiter or by a user holding the manager-override permission. Unassigned
+ * tables remain open to every table operator.
+ */
+export function assertTableOperationAccess(actor: AuthIdentity, tableId: number): void {
+  const table = getTableRow(tableId)
+  if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+  if (table.waiter_user_id === null) return
+  if (table.waiter_user_id === actor.userId) return
+  if (actor.permissions.includes('tables.modify_others')) return
+  throw new AppError(
+    'FORBIDDEN',
+    `${table.number} is assigned to another waiter. Ask a supervisor to reassign it.`,
+  )
 }
 
 export function getZone(zoneId: number): ZoneRow | undefined {
@@ -165,6 +203,24 @@ export function getTableRowByNumber(number: string): TableRow | undefined {
        FROM dining_tables t JOIN zones z ON z.id = t.zone_id
       WHERE t.number = ?`,
     [number],
+  )
+}
+
+export function getStaffRow(userId: number): StaffRow | undefined {
+  return sqliteAdapter.queryOne<StaffRow>(
+    'SELECT id, username, full_name FROM users WHERE id = ? AND is_active = 1',
+    [userId],
+  )
+}
+
+export function getWaiterSectionRow(zoneId: number): WaiterSectionRow | undefined {
+  return sqliteAdapter.queryOne<WaiterSectionRow>(
+    `SELECT ws.zone_id, z.name AS zone_name, ws.user_id, u.full_name AS user_name
+       FROM waiter_sections ws
+       JOIN zones z ON z.id = ws.zone_id
+       JOIN users u ON u.id = ws.user_id
+      WHERE ws.zone_id = ?`,
+    [zoneId],
   )
 }
 
@@ -255,6 +311,24 @@ export function toZone(row: ZoneRow): ZoneRecord {
   }
 }
 
+function toStaff(row: StaffRow, roles: string[]): TableStaffRecord {
+  return {
+    id: row.id,
+    username: row.username,
+    fullName: row.full_name,
+    roles,
+  }
+}
+
+function toWaiterSection(row: WaiterSectionRow): WaiterSectionRecord {
+  return {
+    zoneId: row.zone_id,
+    zoneName: row.zone_name,
+    userId: row.user_id,
+    userName: row.user_name,
+  }
+}
+
 export function toTable(row: TableRow): DiningTableRecord {
   return {
     id: row.id,
@@ -269,8 +343,12 @@ export function toTable(row: TableRow): DiningTableRecord {
     y: row.y,
     width: row.width,
     height: row.height,
+    waiterUserId: row.waiter_user_id,
     waiterName: row.waiter_name,
     occupancyStartedAt: row.occupancy_started_at,
+    lastOrderAt: row.last_order_at,
+    guests: row.guests,
+    minCharge: row.min_charge,
     activeReservationId: row.active_reservation_id,
     notes: row.notes,
   }
@@ -336,6 +414,7 @@ function toOrder(row: OrderRow, lines: OrderLineRecord[]): TableOrderRecord {
     isSplit: row.is_split === 1,
     mergedIntoOrderId: row.merged_into_order_id,
     createdAt: row.created_at,
+    billPrintedAt: row.bill_printed_at,
     completedAt: row.completed_at,
     lines,
   }
@@ -388,6 +467,25 @@ function toMerge(row: MergeRow, tableIds: number[]): TableMergeRecord {
     tableIds,
     createdAt: row.created_at,
   }
+}
+
+/**
+ * The seven SRS service states are derived from the four physical table
+ * states plus the active order's progress. They are presentation values only;
+ * the database continues to use the stable physical states.
+ */
+export function deriveServiceStatus(
+  table: Pick<DiningTableRecord, 'status'>,
+  activeOrder: Pick<TableOrderRecord, 'status' | 'paymentStatus' | 'billPrintedAt' | 'lines'> | undefined,
+): ServiceStatus {
+  if (table.status === 'cleaning') return 'cleaning'
+  if (table.status === 'reserved') return 'reserved'
+  if (table.status === 'available') return 'free'
+  if (!activeOrder) return 'occupied'
+  if (activeOrder.status === 'completed' && activeOrder.paymentStatus === 'paid') return 'paid'
+  if (activeOrder.billPrintedAt) return 'bill_printed'
+  if (activeOrder.lines.length > 0) return 'ordered'
+  return 'occupied'
 }
 
 export function readSnapshot(): TablesSnapshot {
@@ -449,8 +547,41 @@ export function readSnapshot(): TablesSnapshot {
     membersByMerge.set(member.merge_id, current)
   }
   const merges = mergeRows.map((row) => toMerge(row, membersByMerge.get(row.id) ?? []))
+  const staff = sqliteAdapter
+    .query<StaffRow>(
+      `SELECT id, username, full_name FROM users WHERE is_active = 1 ORDER BY full_name, id`,
+    )
+    .map((row) => toStaff(row, getRolesForUser(row.id)))
+  const waiterSections = sqliteAdapter
+    .query<WaiterSectionRow>(
+      `SELECT ws.zone_id, z.name AS zone_name, ws.user_id, u.full_name AS user_name
+         FROM waiter_sections ws
+         JOIN zones z ON z.id = ws.zone_id
+         JOIN users u ON u.id = ws.user_id
+        ORDER BY z.sort_order, z.id`,
+    )
+    .map(toWaiterSection)
 
   const today = new Date().toISOString().slice(0, 10)
+  const activeOrderByTable = new Map<number, TableOrderRecord>()
+  for (const order of orders) {
+    if (order.tableId !== null && isActiveOrderStatus(order.status)) {
+      activeOrderByTable.set(order.tableId, order)
+    }
+  }
+  const serviceCounts: Record<ServiceStatus, number> = {
+    free: 0,
+    occupied: 0,
+    ordered: 0,
+    bill_printed: 0,
+    paid: 0,
+    reserved: 0,
+    cleaning: 0,
+  }
+  for (const table of tables) {
+    serviceCounts[deriveServiceStatus(table, activeOrderByTable.get(table.id))] += 1
+  }
+
   return {
     zones,
     tables,
@@ -460,12 +591,18 @@ export function readSnapshot(): TablesSnapshot {
     activities,
     splits,
     merges,
+    staff,
+    waiterSections,
     summary: {
       total: tables.length,
       available: tables.filter((table) => table.status === 'available').length,
       occupied: tables.filter((table) => table.status === 'occupied').length,
       reserved: tables.filter((table) => table.status === 'reserved').length,
       cleaning: tables.filter((table) => table.status === 'cleaning').length,
+      free: serviceCounts.free,
+      ordered: serviceCounts.ordered,
+      billPrinted: serviceCounts.bill_printed,
+      paid: serviceCounts.paid,
       activeOrders: orders.filter((order) => isActiveOrderStatus(order.status)).length,
       upcomingReservations: reservations.filter(
         (reservation) =>
