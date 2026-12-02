@@ -13,16 +13,40 @@ import {
   ProductGrid,
   QuickServe,
 } from './components'
-import {
-  CATEGORIES,
-  FILTER_CHIPS,
-  PRODUCTS,
-  QUICK_SERVE_ITEMS,
-} from './data/sampleData'
+
 import { usePosOrder } from './hooks/usePosOrder'
 import { usePosUi } from './hooks/usePosUi'
+import { useAuth } from '../../hooks/useAuth'
+import { useFeatureFlags } from '../../hooks/useFeatureFlags'
+import { useToast } from '../../hooks/useToast'
+
+import { getProductCategories, getProductsForAdmin, preview } from '../services/menuApi'
 
 export function POSPage() {
+  const { token } = useAuth()
+  const { isEnabled } = useFeatureFlags(token)
+  const toast = useToast()
+
+  // Fetch products and categories from shared DB on mount
+  const [dbProducts, setDbProducts] = useState<ProductView[]>([])
+  const [dbCategories, setDbCategories] = useState<CategoryView[]>([])
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const [cats, prods] = await Promise.all([
+          getProductCategories(token),
+          getProductsForAdmin(token),
+        ])
+        setDbCategories(cats)
+        setDbProducts(prods)
+      } catch (e: any) {
+        toast({ title: 'Error', description: e?.message ?? 'Failed to load products.', variant: 'destructive' })
+      }
+    }
+    load()
+  }, [token])
+
   const order = usePosOrder()
   const ui = usePosUi()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -35,7 +59,10 @@ export function POSPage() {
       ? FILTER_CHIPS.find((chip) => chip.key === ui.activeChip)?.tag
       : undefined
 
-    return PRODUCTS.filter((product) => {
+    // Use DB products if available, otherwise fall back to sample data
+    const allProducts = dbProducts.length > 0 ? dbProducts : PRODUCTS
+
+    return allProducts.filter((product) => {
       const matchesCategory =
         ui.category === 'all' || product.categories.includes(ui.category)
       const matchesChip = !chipTag || product.tags.includes(chipTag)
@@ -52,7 +79,7 @@ export function POSPage() {
 
       return matchesCategory && matchesChip && matchesSearch
     })
-  }, [ui.activeChip, ui.category, ui.search])
+  }, [ui.activeChip, ui.category, ui.search, dbProducts.length])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -86,7 +113,7 @@ export function POSPage() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [addQuickServe, setOrderType])
+  }, [addQuickServe])
 
   return (
     <div className="pos-shell">
@@ -108,7 +135,7 @@ export function POSPage() {
         <div className="pos-workspace">
           <main className="pos-menu-pane">
             <FilterRail
-              categories={CATEGORIES}
+              categories={dbCategories.length > 0 ? dbCategories : CATEGORIES}
               activeCategory={ui.category}
               onCategoryChange={ui.setCategory}
               chips={FILTER_CHIPS}
@@ -117,6 +144,14 @@ export function POSPage() {
               showChips={ui.showFilters}
               onToggleChips={() => ui.setShowFilters((current) => !current)}
               itemCount={filteredProducts.length}
+            />
+
+            <MenuSearch
+              value={ui.search}
+              onChange={ui.setSearch}
+              voiceActive={ui.voiceActive}
+              onVoiceToggle={() => ui.setVoiceActive((current) => !current)}
+              inputRef={searchRef}
             />
 
             <ProductGrid products={filteredProducts} onAdd={order.addProduct} />
