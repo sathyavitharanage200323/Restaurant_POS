@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { getElectronApi } from '../services/ipc'
 import type { FeatureDefinition } from '../types/electron-api'
 
 export function useFeatureFlags(token: string | null) {
@@ -12,12 +13,14 @@ export function useFeatureFlags(token: string | null) {
         active = false
       }
     }
-    window.electronAPI.features
-      .list(token)
-      .then((result) => {
+    void (async () => {
+      try {
+        const result = await getElectronApi().features.list(token)
         if (active && result.ok) setFeatures(result.data)
-      })
-      .catch(() => undefined)
+      } catch {
+        // Feature flags stay hidden when desktop IPC is unavailable.
+      }
+    })()
     return () => {
       active = false
     }

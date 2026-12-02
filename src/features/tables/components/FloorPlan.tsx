@@ -13,8 +13,16 @@ import type {
   TableStatus,
   ZoneRecord,
 } from '../types'
-import { chairPositions, clamp, formatTime, STATUS_LABELS } from '../utils'
-import { StatusPill } from './StatusPill'
+import {
+  chairPositions,
+  clamp,
+  formatElapsed,
+  formatTime,
+  serviceStatusFor,
+  SERVICE_STATUS_LABELS,
+  STATUS_LABELS,
+} from '../utils'
+import { ServiceStatusPill } from './StatusPill'
 
 export interface PositionDraft {
   x: number
@@ -47,9 +55,11 @@ interface FloorPlanProps {
   onPositionChange: (id: number, position: PositionDraft) => void
   canEdit: boolean
   busy: boolean
+  timersEnabled?: boolean
   onAddTable: () => void
   onEditTable: (table: DiningTableRecord) => void
   onDeleteTable: (table: DiningTableRecord) => void
+  onManageZones: () => void
   onSaveLayout: () => void
 }
 
@@ -89,9 +99,11 @@ export function FloorPlan({
   onPositionChange,
   canEdit,
   busy,
+  timersEnabled = false,
   onAddTable,
   onEditTable,
   onDeleteTable,
+  onManageZones,
   onSaveLayout,
 }: FloorPlanProps) {
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -119,6 +131,12 @@ export function FloorPlan({
       return matchesZone && matchesStatus && matchesSearch
     })
   }, [activeZoneKey, search, statusFilters, tables])
+
+  const reservationById = useMemo(() => {
+    const map = new Map<number, ReservationRecord>()
+    for (const r of reservations) map.set(r.id, r)
+    return map
+  }, [reservations])
 
   const activeZone = zones.find((zone) => zone.key === activeZoneKey) ?? zones[0]
 
@@ -222,6 +240,16 @@ export function FloorPlan({
           </span>
         </div>
         <div className="tables-floor-header-actions">
+          <button
+            type="button"
+            className="tables-tool-button"
+            onClick={onManageZones}
+            disabled={!canEdit}
+            title={canEdit ? 'Manage dining areas and section waiters' : 'Sign in with table management access'}
+          >
+            <AppIcon name="layers" size={14} />
+            Areas
+          </button>
           <button
             type="button"
             className={`tables-tool-button${editMode ? ' is-active' : ''}`}
@@ -363,25 +391,29 @@ export function FloorPlan({
           </div>
         ) : viewMode === 'list' ? (
           <div className="tables-list-view">
-            {visibleTables.map((table) => (
-              <button
-                key={table.id}
-                type="button"
-                className={`tables-list-row${selectedId === table.id ? ' is-selected' : ''}`}
-                onClick={() => onSelect(table.id)}
-              >
-                <span className={`tables-list-dot is-${table.status}`} />
-                <strong>{table.number}</strong>
-                <span>{table.seats} seats</span>
-                <span>{table.waiterName ?? 'No waiter'}</span>
-                <StatusPill status={table.status} compact />
-                {activeOrders.has(table.id) ? (
-                  <span className="tables-live-badge">
-                    <AppIcon name="activity" size={11} /> Order
-                  </span>
-                ) : null}
-              </button>
-            ))}
+            {visibleTables.map((table) => {
+              const order = activeOrders.get(table.id)
+              const serviceStatus = serviceStatusFor(table, order)
+              return (
+                <button
+                  key={table.id}
+                  type="button"
+                  className={`tables-list-row${selectedId === table.id ? ' is-selected' : ''}`}
+                  onClick={() => onSelect(table.id)}
+                >
+                  <span className={`tables-list-dot is-${table.status}`} />
+                  <strong>{table.number}</strong>
+                  <span>{table.seats} seats</span>
+                  <span>{table.waiterName ?? 'No waiter'}</span>
+                  <ServiceStatusPill status={serviceStatus} compact />
+                  {timersEnabled && table.occupancyStartedAt ? (
+                    <span className="tables-timer" title="Seated">
+                      <AppIcon name="clock" size={11} /> {formatElapsed(table.occupancyStartedAt)}
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
           </div>
         ) : editMode ? (
           <div
@@ -490,25 +522,30 @@ export function FloorPlan({
             {visibleTables.map((table) => {
               const linkedReservation =
                 table.activeReservationId !== null
-                  ? reservations.find((r) => r.id === table.activeReservationId) ?? null
+                  ? reservationById.get(table.activeReservationId) ?? null
                   : null
+              const order = activeOrders.get(table.id)
+              const serviceStatus = serviceStatusFor(table, order)
               let statusLine: string
-              if (table.status === 'occupied') {
-                statusLine = table.waiterName
-                  ? `${table.waiterName}${table.occupancyStartedAt ? ' · ' + formatTime(table.occupancyStartedAt) : ''}`
-                  : table.occupancyStartedAt
-                    ? formatTime(table.occupancyStartedAt)
-                    : 'Occupied'
-              } else if (table.status === 'reserved') {
+              if (serviceStatus === 'reserved') {
                 statusLine = linkedReservation
                   ? `${linkedReservation.customerName} · ${formatTime(linkedReservation.reservationAt)}`
                   : table.activeReservationId !== null
                     ? `Res #${table.activeReservationId}`
                     : 'Reserved'
-              } else if (table.status === 'cleaning') {
+              } else if (serviceStatus === 'cleaning') {
                 statusLine = 'Cleaning'
+              } else if (serviceStatus === 'free') {
+                statusLine = `${table.seats} seats · Free`
+              } else if (serviceStatus === 'bill_printed') {
+                statusLine = `${SERVICE_STATUS_LABELS.bill_printed} · ${table.waiterName ?? 'Unassigned'}`
+              } else if (serviceStatus === 'paid') {
+                statusLine = 'Paid · Awaiting cleaning'
               } else {
-                statusLine = 'Free'
+                const guests = table.guests > 0 ? ` · ${table.guests} guests` : ''
+                statusLine = table.waiterName
+                  ? `${table.waiterName}${guests}`
+                  : `${SERVICE_STATUS_LABELS[serviceStatus]}${guests}`
               }
               const topCount = Math.min(table.seats, 4)
               const botCount = Math.max(0, table.seats - 4)
@@ -536,6 +573,7 @@ export function FloorPlan({
                   <div className="tables-card-body">
                     <strong>{table.number}</strong>
                     <span title={statusLine}>{statusLine}</span>
+                    <ServiceStatusPill status={serviceStatus} compact />
                   </div>
                   {botCount > 0 && (
                     <div className="tables-card-chairs tables-card-chairs-bottom" aria-hidden="true">
@@ -544,6 +582,11 @@ export function FloorPlan({
                       ))}
                     </div>
                   )}
+                  {timersEnabled && table.occupancyStartedAt ? (
+                    <span className="tables-card-timer" title="Seated timer">
+                      <AppIcon name="clock" size={9} /> {formatElapsed(table.occupancyStartedAt)}
+                    </span>
+                  ) : null}
                   {activeOrders.has(table.id) ? (
                     <span
                       className="tables-card-order-badge"

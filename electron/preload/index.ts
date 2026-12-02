@@ -7,6 +7,8 @@ import type {
   ReservationRecord,
   TableOrderRecord,
   TablesSnapshot,
+  UnmergeResult,
+  ZoneRecord,
 } from '../services/tables-types'
 
 type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string }
@@ -161,6 +163,30 @@ contextBridge.exposeInMainWorld('electronAPI', {
       positions: Array<{ id: number; x: number; y: number; width: number; height: number }>,
     ): Promise<IpcResult<DiningTableRecord[]>> =>
       ipcRenderer.invoke('tables:saveLayout', token, positions),
+    createZone: (token: string, input: unknown): Promise<IpcResult<ZoneRecord>> =>
+      ipcRenderer.invoke('tables:createZone', token, input),
+    updateZone: (token: string, input: unknown): Promise<IpcResult<ZoneRecord>> =>
+      ipcRenderer.invoke('tables:updateZone', token, input),
+    deleteZone: (token: string, zoneId: number): Promise<IpcResult<{ deleted: boolean }>> =>
+      ipcRenderer.invoke('tables:deleteZone', token, zoneId),
+    assignWaiter: (
+      token: string,
+      tableId: number,
+      userId: number | null,
+    ): Promise<IpcResult<DiningTableRecord>> =>
+      ipcRenderer.invoke('tables:assignWaiter', token, tableId, userId),
+    assignZoneWaiter: (
+      token: string,
+      zoneId: number,
+      userId: number | null,
+    ): Promise<IpcResult<{ zoneId: number; userId: number | null; tablesUpdated: number }>> =>
+      ipcRenderer.invoke('tables:assignZoneWaiter', token, zoneId, userId),
+    setGuests: (
+      token: string,
+      tableId: number,
+      guests: number,
+    ): Promise<IpcResult<DiningTableRecord>> =>
+      ipcRenderer.invoke('tables:setGuests', token, tableId, guests),
 
     reservations: {
       create: (token: string, input: unknown): Promise<IpcResult<ReservationRecord>> =>
@@ -208,6 +234,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       splits: unknown,
     ): Promise<IpcResult<BillSplitRecord[]>> =>
       ipcRenderer.invoke('tables:splitBill', token, orderId, splits),
+    printBill: (token: string, orderId: number): Promise<IpcResult<TableOrderRecord>> =>
+      ipcRenderer.invoke('tableOrders:printBill', token, orderId),
+    unmerge: (token: string, mergeId: number): Promise<IpcResult<UnmergeResult>> =>
+      ipcRenderer.invoke('tables:unmerge', token, mergeId),
   },
 })
 

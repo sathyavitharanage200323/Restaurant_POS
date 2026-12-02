@@ -1,4 +1,12 @@
 export type TableStatus = 'available' | 'occupied' | 'reserved' | 'cleaning'
+export type ServiceStatus =
+  | 'free'
+  | 'occupied'
+  | 'ordered'
+  | 'bill_printed'
+  | 'paid'
+  | 'reserved'
+  | 'cleaning'
 export type TableShape = 'round' | 'square' | 'rectangle'
 export type OrderStatus =
   | 'new'
@@ -31,10 +39,28 @@ export interface DiningTableRecord {
   y: number
   width: number
   height: number
+  waiterUserId: number | null
   waiterName: string | null
   occupancyStartedAt: string | null
+  lastOrderAt: string | null
+  guests: number
+  minCharge: number
   activeReservationId: number | null
   notes: string | null
+}
+
+export interface TableStaffRecord {
+  id: number
+  username: string
+  fullName: string
+  roles: string[]
+}
+
+export interface WaiterSectionRecord {
+  zoneId: number
+  zoneName: string
+  userId: number
+  userName: string
 }
 
 export interface CustomerRecord {
@@ -90,6 +116,7 @@ export interface TableOrderRecord {
   isSplit: boolean
   mergedIntoOrderId: number | null
   createdAt: string
+  billPrintedAt: string | null
   completedAt: string | null
   lines: OrderLineRecord[]
 }
@@ -132,6 +159,10 @@ export interface TablesSummary {
   occupied: number
   reserved: number
   cleaning: number
+  free: number
+  ordered: number
+  billPrinted: number
+  paid: number
   activeOrders: number
   upcomingReservations: number
 }
@@ -145,6 +176,8 @@ export interface TablesSnapshot {
   activities: TableActivityRecord[]
   splits: BillSplitRecord[]
   merges: TableMergeRecord[]
+  staff: TableStaffRecord[]
+  waiterSections: WaiterSectionRecord[]
   summary: TablesSummary
 }
 
@@ -159,8 +192,24 @@ export interface TableFormInput {
   y: number
   width: number
   height: number
+  waiterUserId?: number | null
   waiterName: string | null
+  guests?: number
+  minCharge?: number
   notes: string | null
+}
+
+export interface ZoneFormInput {
+  id?: number
+  key?: string
+  name: string
+  description: string | null
+  sortOrder: number
+}
+
+export interface UnmergeResult {
+  unmerged: boolean
+  tableIds: number[]
 }
 
 export interface ReservationFormInput {

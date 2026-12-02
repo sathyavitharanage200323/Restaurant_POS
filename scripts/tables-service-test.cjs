@@ -52,18 +52,21 @@ async function main() {
   await test('1. Migration and seed create persisted floor data', () => {
     assert.ok(seedCount >= 2, 'new tables seed was applied')
     const snapshot = tablesService.getTablesSnapshot(token)
-    assert.equal(snapshot.zones.length, 4)
-    assert.equal(snapshot.tables.length, 24)
+    assert.equal(snapshot.zones.length, 7)
+    assert.equal(snapshot.tables.length, 30)
     assert.equal(snapshot.reservations.length, 8)
     assert.equal(snapshot.orders.length, 15)
+    assert.ok(snapshot.staff.length >= 1)
+    assert.ok(Array.isArray(snapshot.waiterSections))
     assert.ok(snapshot.tables.every((table) => table.x >= 0 && table.y >= 0))
     assert.ok(snapshot.summary.total === snapshot.tables.length)
   })
 
   await test('2. Preview reads SQLite data without a session', () => {
     const preview = tablesService.getTablesPreview()
-    assert.equal(preview.tables.length, 24)
+    assert.equal(preview.tables.length, 30)
     assert.ok(preview.tables.some((table) => table.status === 'occupied'))
+    assert.ok(Array.isArray(preview.staff))
   })
 
   await test('3. Add, edit and delete table validate business rules', () => {
@@ -223,7 +226,7 @@ async function main() {
       height: table.height,
     }))
     const saved = tablesService.saveTableLayout(token, positions)
-    assert.equal(saved.length, 24)
+    assert.equal(saved.length, 30)
     const after = tablesService.getTablesSnapshot(token)
     assert.equal(after.tables.find((item) => item.id === positions[0].id).x, positions[0].x)
 
@@ -243,7 +246,65 @@ async function main() {
     assert.ok(auditRows.count >= 10)
   })
 
-  await test('11. Permissions and disabled features block writes', () => {
+  await test('11. SRS Phase A: zones, waiter assignment, guests, bill print, unmerge', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const indoor = snapshot.zones.find((zone) => zone.key === 'indoor')
+    assert.ok(indoor, 'indoor zone seeded')
+
+    const createdZone = tablesService.createZone(token, {
+      name: 'QA Patio',
+      description: 'QA area',
+      sortOrder: 99,
+    })
+    assert.equal(createdZone.name, 'QA Patio')
+    const renamedZone = tablesService.updateZone(token, { ...createdZone, name: 'QA Patio 2' })
+    assert.equal(renamedZone.name, 'QA Patio 2')
+    const deletedZone = tablesService.deleteZone(token, createdZone.id)
+    assert.equal(deletedZone.deleted, true)
+
+    const staffUser = snapshot.staff[0]
+    assert.ok(staffUser, 'staff user exists for waiter assignment')
+    const table = snapshot.tables.find((item) => item.number === 'T-25')
+    const assigned = tablesService.assignTableWaiter(token, table.id, staffUser.id)
+    assert.equal(assigned.waiterUserId, staffUser.id)
+    assert.equal(assigned.waiterName, staffUser.fullName)
+    tablesService.assignZoneWaiter(token, indoor.id, staffUser.id)
+    const withSection = tablesService.getTablesSnapshot(token)
+    assert.ok(withSection.waiterSections.some((section) => section.zoneId === indoor.id && section.userId === staffUser.id))
+
+    const guestTable = withSection.tables.find((item) => item.number === 'T-02')
+    if (guestTable.status === 'available') {
+      tableOrdersService.openTableOrder(token, { tableId: guestTable.id, customerId: null, reservationId: null, guests: 2, note: 'guest test' })
+    }
+    const guestSet = tablesService.setTableGuests(token, guestTable.id, 2)
+    assert.equal(guestSet.guests, 2)
+
+    // Bill print marks billPrintedAt and service state can derive bill_printed.
+    const billOrder = tablesService
+      .getTablesSnapshot(token)
+      .orders.find(
+        (order) =>
+          order.lines.length > 0 &&
+          order.tableId !== null &&
+          ['new', 'preparing', 'ready', 'served'].includes(order.status),
+      )
+    assert.ok(billOrder, 'an active order with lines exists')
+    const printed = tableOrdersService.printOrderBill(token, billOrder.id)
+    assert.ok(printed.billPrintedAt)
+
+    // Unmerge restores original orders for the active merge created earlier.
+    const mergeRow = tablesService
+      .getTablesSnapshot(token)
+      .merges.find((item) => item.status === 'active')
+    assert.ok(mergeRow, 'an active merge exists from the merge test')
+    const unmerged = tableOrdersService.unmergeTables(token, mergeRow.id)
+    assert.equal(unmerged.unmerged, true)
+    assert.ok(unmerged.tableIds.length >= 2)
+    const afterUnmerge = tablesService.getTablesSnapshot(token)
+    assert.ok(afterUnmerge.merges.find((item) => item.id === mergeRow.id && item.status === 'closed'))
+  })
+
+  await test('12. Permissions and disabled features block writes', () => {
     const cashier = auth.createUser({
       username: 'tables_cashier',
       fullName: 'Tables Cashier',

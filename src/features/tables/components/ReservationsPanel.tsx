@@ -156,7 +156,7 @@ export function ReservationsPanel({
                     </span>
                   </span>
                   <span className={`tables-reservation-status is-${r.status}`}>
-                    {r.status === 'seated' ? 'Checked-in' : r.status}
+                    {r.status === 'seated' ? 'Checked-in' : r.status === 'upcoming' ? 'Reserved' : r.status === 'completed' ? 'Done' : r.status === 'cancelled' ? 'Cancelled' : 'No-show'}
                   </span>
                 </div>
               ))}

@@ -12,18 +12,26 @@ import {
   advanceOrderStatus,
   mergeTables,
   openTableOrder,
+  printOrderBill,
   reopenOrder,
   splitBill,
   transferTable,
+  unmergeTables,
 } from '../services/table-orders-service'
 import {
+  assignTableWaiter,
+  assignZoneWaiter,
   createTable,
+  createZone,
   deleteTable,
+  deleteZone,
   getTablesPreview,
   getTablesSnapshot,
   saveTableLayout,
+  setTableGuests,
   setTableStatus,
   updateTable,
+  updateZone,
 } from '../services/tables-service'
 
 export function registerTablesIpcHandlers(): void {
@@ -46,6 +54,31 @@ export function registerTablesIpcHandlers(): void {
   )
   ipcMain.handle('tables:saveLayout', (_event, token: unknown, positions: unknown) =>
     handleIpc(() => saveTableLayout(token, positions)),
+  )
+
+  ipcMain.handle('tables:createZone', (_event, token: unknown, input: unknown) =>
+    handleIpc(() => createZone(token, input)),
+  )
+  ipcMain.handle('tables:updateZone', (_event, token: unknown, input: unknown) =>
+    handleIpc(() => updateZone(token, input)),
+  )
+  ipcMain.handle('tables:deleteZone', (_event, token: unknown, zoneId: unknown) =>
+    handleIpc(() => deleteZone(token, zoneId)),
+  )
+  ipcMain.handle('tables:assignWaiter', (
+    _event,
+    token: unknown,
+    tableId: unknown,
+    userId: unknown,
+  ) => handleIpc(() => assignTableWaiter(token, tableId, userId)))
+  ipcMain.handle('tables:assignZoneWaiter', (
+    _event,
+    token: unknown,
+    zoneId: unknown,
+    userId: unknown,
+  ) => handleIpc(() => assignZoneWaiter(token, zoneId, userId)))
+  ipcMain.handle('tables:setGuests', (_event, token: unknown, tableId: unknown, guests: unknown) =>
+    handleIpc(() => setTableGuests(token, tableId, guests)),
   )
 
   ipcMain.handle('reservations:list', (_event, token: unknown) =>
@@ -97,4 +130,10 @@ export function registerTablesIpcHandlers(): void {
     orderId: unknown,
     splits: unknown,
   ) => handleIpc(() => splitBill(token, orderId, splits)))
+  ipcMain.handle('tableOrders:printBill', (_event, token: unknown, orderId: unknown) =>
+    handleIpc(() => printOrderBill(token, orderId)),
+  )
+  ipcMain.handle('tables:unmerge', (_event, token: unknown, mergeId: unknown) =>
+    handleIpc(() => unmergeTables(token, mergeId)),
+  )
 }

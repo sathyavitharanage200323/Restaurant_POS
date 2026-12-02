@@ -1,6 +1,7 @@
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import {
+  assertTableOperationAccess,
   getActiveOrderRow,
   getTableRow,
   isActiveOrderStatus,
@@ -13,6 +14,7 @@ import type {
   SplitInput,
   TableOrderRecord,
   TablesSnapshot,
+  UnmergeResult,
 } from './tables-types'
 
 interface OrderRow {
@@ -93,6 +95,15 @@ function getRawOrder(orderId: number): OrderRow | undefined {
   )
 }
 
+interface MergeRow {
+  id: number
+  merge_no: string
+  primary_table_id: number
+  order_id: number
+  status: string
+  closed_at: string | null
+}
+
 function assertActiveOrder(order: OrderRow | undefined): OrderRow {
   if (!order) throw new AppError('NOT_FOUND', 'Order was not found.')
   if (!isActiveOrderStatus(order.status)) {
@@ -132,16 +143,18 @@ export function getTableOrdersSnapshot(token: unknown): TablesSnapshot {
 }
 
 export function openTableOrder(token: unknown, value: unknown): TableOrderRecord {
-  const actor = requireTablesActor(token, 'tables.manage')
+  const actor = requireTablesActor(token, 'tables.operate')
   const input = objectInput(value, 'Order')
   const tableId = integer(input.tableId, 'Table id')
   const customerId = optionalInteger(input.customerId, 'Customer id')
   const reservationId = optionalInteger(input.reservationId, 'Reservation id')
+  const requestedGuests = optionalInteger(input.guests, 'Guests')
   const note = text(input.note, 'Note', false) || null
 
   return sqliteAdapter.transaction(() => {
     const table = getTableRow(tableId)
     if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+    assertTableOperationAccess(actor, tableId)
     if (getActiveOrderRow(tableId)) {
       throw new AppError('VALIDATION_ERROR', `${table.number} already has an active order.`)
     }
@@ -155,6 +168,17 @@ export function openTableOrder(token: unknown, value: unknown): TableOrderRecord
       if (!customer) throw new AppError('NOT_FOUND', 'Customer was not found.')
     }
 
+    const reservation =
+      reservationId === null
+        ? undefined
+        : sqliteAdapter.queryOne<{ guests: number }>('SELECT guests FROM reservations WHERE id = ?', [
+            reservationId,
+          ])
+    const guests = requestedGuests ?? (table.guests > 0 ? table.guests : reservation?.guests ?? 1)
+    if (guests < 1 || guests > table.seats) {
+      throw new AppError('VALIDATION_ERROR', `Guests must be between 1 and ${table.seats}.`)
+    }
+
     const orderNo = nextOrderNo()
     const created = sqliteAdapter.execute(
       `INSERT INTO table_orders
@@ -164,9 +188,10 @@ export function openTableOrder(token: unknown, value: unknown): TableOrderRecord
     )
     sqliteAdapter.execute(
       `UPDATE dining_tables
-          SET status = 'occupied', occupancy_started_at = datetime('now'), updated_at = datetime('now')
+          SET status = 'occupied', occupancy_started_at = datetime('now'), guests = ?,
+              last_order_at = datetime('now'), updated_at = datetime('now')
         WHERE id = ?`,
-      [tableId],
+      [guests, tableId],
     )
     if (reservationId !== null) {
       sqliteAdapter.execute(
@@ -198,11 +223,12 @@ const STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 }
 
 export function advanceOrderStatus(token: unknown, orderIdValue: unknown, nextValue: unknown): TableOrderRecord {
-  const actor = requireTablesActor(token, 'tables.manage')
+  const actor = requireTablesActor(token, 'tables.operate')
   const orderId = integer(orderIdValue, 'Order id')
   const next = text(nextValue, 'Order status').toLowerCase() as OrderStatus
   return sqliteAdapter.transaction(() => {
     const order = assertActiveOrder(getRawOrder(orderId))
+    if (order.table_id !== null) assertTableOperationAccess(actor, order.table_id)
     if (!STATUS_TRANSITIONS[order.status].includes(next)) {
       throw new AppError(
         'VALIDATION_ERROR',
@@ -219,12 +245,19 @@ export function advanceOrderStatus(token: unknown, orderIdValue: unknown, nextVa
         WHERE id = ?`,
       [next, next, next, orderId],
     )
+    if (!closes && order.table_id !== null) {
+      sqliteAdapter.execute(
+        `UPDATE dining_tables SET last_order_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`,
+        [order.table_id],
+      )
+    }
     if (closes && order.table_id !== null) {
       const table = getTableRow(order.table_id)
       if (table && table.status === 'occupied' && !getActiveOrderRow(table.id)) {
         sqliteAdapter.execute(
           `UPDATE dining_tables
-              SET status = 'cleaning', occupancy_started_at = NULL, updated_at = datetime('now')
+              SET status = 'cleaning', occupancy_started_at = NULL, last_order_at = NULL,
+                  updated_at = datetime('now')
             WHERE id = ?`,
           [table.id],
         )
@@ -264,18 +297,21 @@ export function reopenOrder(token: unknown, orderIdValue: unknown): TableOrderRe
     if (order.table_id === null) throw new AppError('VALIDATION_ERROR', 'This order has no table.')
     const table = getTableRow(order.table_id)
     if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+    assertTableOperationAccess(actor, table.id)
     if (getActiveOrderRow(table.id)) {
       throw new AppError('VALIDATION_ERROR', `${table.number} already has an active order.`)
     }
     sqliteAdapter.execute(
       `UPDATE table_orders
-          SET status = 'new', payment_status = 'unpaid', completed_at = NULL, updated_at = datetime('now')
+          SET status = 'new', payment_status = 'unpaid', bill_printed_at = NULL,
+              completed_at = NULL, updated_at = datetime('now')
         WHERE id = ?`,
       [orderId],
     )
     sqliteAdapter.execute(
       `UPDATE dining_tables
-          SET status = 'occupied', occupancy_started_at = datetime('now'), updated_at = datetime('now')
+          SET status = 'occupied', occupancy_started_at = datetime('now'),
+              last_order_at = datetime('now'), updated_at = datetime('now')
         WHERE id = ?`,
       [table.id],
     )
@@ -293,7 +329,7 @@ export function reopenOrder(token: unknown, orderIdValue: unknown): TableOrderRe
 }
 
 export function transferTable(token: unknown, sourceValue: unknown, destinationValue: unknown) {
-  const actor = requireTablesActor(token, 'tables.manage')
+  const actor = requireTablesActor(token, 'tables.operate')
   const sourceId = integer(sourceValue, 'Source table id')
   const destinationId = integer(destinationValue, 'Destination table id')
   if (sourceId === destinationId) {
@@ -303,6 +339,8 @@ export function transferTable(token: unknown, sourceValue: unknown, destinationV
     const source = getTableRow(sourceId)
     const destination = getTableRow(destinationId)
     if (!source || !destination) throw new AppError('NOT_FOUND', 'Table was not found.')
+    assertTableOperationAccess(actor, sourceId)
+    assertTableOperationAccess(actor, destinationId)
     const order = getActiveOrderRow(sourceId)
     if (!order) throw new AppError('VALIDATION_ERROR', `${source.number} has no active order.`)
     if (getActiveOrderRow(destinationId)) {
@@ -465,6 +503,120 @@ export function mergeTables(token: unknown, primaryValue: unknown, tableIdsValue
       )
     }
     return getOrderRecord(mergedOrderId)!
+  })
+}
+
+/**
+ * DIN-02: mark the bill as printed so the table shows the Bill Printed service
+ * state. The physical table state stays occupied until payment settles it.
+ */
+export function printOrderBill(token: unknown, orderIdValue: unknown): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.operate')
+  const orderId = integer(orderIdValue, 'Order id')
+  return sqliteAdapter.transaction(() => {
+    const order = assertActiveOrder(getRawOrder(orderId))
+    if (order.table_id !== null) assertTableOperationAccess(actor, order.table_id)
+    const lineCount = sqliteAdapter.queryOne<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM order_lines WHERE order_id = ?',
+      [orderId],
+    )!.count
+    if (lineCount === 0) {
+      throw new AppError('VALIDATION_ERROR', 'Add items to the order before printing a bill.')
+    }
+    sqliteAdapter.execute(
+      `UPDATE table_orders SET bill_printed_at = datetime('now'), updated_at = datetime('now') WHERE id = ?`,
+      [orderId],
+    )
+    if (order.table_id !== null) {
+      const table = getTableRow(order.table_id)!
+      recordTableActivity(
+        table.id,
+        'bill_printed',
+        table.status,
+        table.status,
+        { orderNo: order.order_no },
+        actor,
+        orderId,
+      )
+    }
+    return getOrderRecord(orderId)!
+  })
+}
+
+/**
+ * DIN-09: undo a merge. The merged order is closed and the original orders are
+ * restored, so no duplicate orders or payments remain.
+ */
+export function unmergeTables(token: unknown, mergeIdValue: unknown): UnmergeResult {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const mergeId = integer(mergeIdValue, 'Merge id')
+  return sqliteAdapter.transaction(() => {
+    const merge = sqliteAdapter.queryOne<MergeRow>('SELECT * FROM table_merges WHERE id = ?', [mergeId])
+    if (!merge) throw new AppError('NOT_FOUND', 'Merged table group was not found.')
+    if (merge.status !== 'active') {
+      throw new AppError('VALIDATION_ERROR', 'This table merge is already closed.')
+    }
+    const mergedOrder = getRawOrder(merge.order_id)
+    if (!mergedOrder) throw new AppError('NOT_FOUND', 'Merged order was not found.')
+    if (mergedOrder.payment_status !== 'unpaid' || !isActiveOrderStatus(mergedOrder.status)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'A merged order that is paid or closed cannot be unmerged.',
+      )
+    }
+    const members = sqliteAdapter
+      .query<{ table_id: number }>('SELECT table_id FROM table_merge_members WHERE merge_id = ?', [mergeId])
+      .map((row) => row.table_id)
+    if (members.length === 0) {
+      throw new AppError('VALIDATION_ERROR', 'This merge has no member tables.')
+    }
+    const originals = sqliteAdapter.query<{ id: number; table_id: number | null }>(
+      'SELECT id, table_id FROM table_orders WHERE merged_into_order_id = ?',
+      [merge.order_id],
+    )
+    if (originals.length === 0) {
+      throw new AppError('VALIDATION_ERROR', 'The original orders for this merge were not found.')
+    }
+    for (const original of originals) {
+      sqliteAdapter.execute(
+        `UPDATE table_orders
+            SET status = 'new', merged_into_order_id = NULL, updated_at = datetime('now')
+          WHERE id = ?`,
+        [original.id],
+      )
+      if (original.table_id !== null) {
+        sqliteAdapter.execute(
+          `UPDATE dining_tables
+              SET status = 'occupied', updated_at = datetime('now')
+            WHERE id = ?`,
+          [original.table_id],
+        )
+      }
+    }
+    sqliteAdapter.execute(
+      `UPDATE table_orders
+          SET status = 'cancelled', completed_at = datetime('now'), updated_at = datetime('now')
+        WHERE id = ?`,
+      [merge.order_id],
+    )
+    sqliteAdapter.execute(
+      `UPDATE table_merges SET status = 'closed', closed_at = datetime('now') WHERE id = ?`,
+      [mergeId],
+    )
+    for (const tableId of members) {
+      const table = getTableRow(tableId)
+      if (!table) continue
+      recordTableActivity(
+        tableId,
+        'table_unmerged',
+        table.status,
+        table.status,
+        { mergeNo: merge.merge_no, orderNo: mergedOrder.order_no },
+        actor,
+        merge.order_id,
+      )
+    }
+    return { unmerged: true, tableIds: members }
   })
 }
 

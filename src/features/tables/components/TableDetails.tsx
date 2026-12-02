@@ -6,7 +6,9 @@ import type {
   DiningTableRecord,
   ReservationRecord,
   TableActivityRecord,
+  TableMergeRecord,
   TableOrderRecord,
+  TableStaffRecord,
   TableStatus,
 } from '../types'
 import {
@@ -18,10 +20,12 @@ import {
   lineTotal,
   orderSubtotal,
   orderTotal,
+  serviceStatusFor,
+  SERVICE_STATUS_LABELS,
   STATUS_LABELS,
   TABLE_STATUSES,
 } from '../utils'
-import { StatusPill } from './StatusPill'
+import { ServiceStatusPill, StatusPill } from './StatusPill'
 
 type DetailsTab = 'order' | 'details' | 'history'
 
@@ -30,8 +34,14 @@ interface TableDetailsProps {
   orders: TableOrderRecord[]
   reservations: ReservationRecord[]
   activities: TableActivityRecord[]
+  staff: TableStaffRecord[]
+  activeMerge: TableMergeRecord | null
   canManage: boolean
+  canOperate: boolean
+  canAssignWaiter: boolean
   canPrint: boolean
+  timersEnabled: boolean
+  minChargeEnabled: boolean
   busy: boolean
   onNavigate: (view: AppView, module?: string) => void
   onEdit: (table: DiningTableRecord) => void
@@ -42,6 +52,10 @@ interface TableDetailsProps {
   onMerge: (table: DiningTableRecord) => void
   onSplit: (order: TableOrderRecord) => void
   onStatus: (table: DiningTableRecord, status: TableStatus) => void
+  onAssignWaiter: (table: DiningTableRecord, userId: number | null) => void
+  onSetGuests: (table: DiningTableRecord, guests: number) => void
+  onPrintBill: (order: TableOrderRecord) => void
+  onUnmerge: (merge: TableMergeRecord) => void
 }
 
 const TABS: Array<{ key: DetailsTab; label: string }> = [
@@ -80,8 +94,14 @@ export function TableDetails({
   orders,
   reservations,
   activities,
+  staff,
+  activeMerge,
   canManage,
+  canOperate,
+  canAssignWaiter,
   canPrint,
+  timersEnabled,
+  minChargeEnabled,
   busy,
   onNavigate,
   onEdit,
@@ -92,6 +112,10 @@ export function TableDetails({
   onMerge,
   onSplit,
   onStatus,
+  onAssignWaiter,
+  onSetGuests,
+  onPrintBill,
+  onUnmerge,
 }: TableDetailsProps) {
   const [tab, setTab] = useState<DetailsTab>('order')
 
@@ -107,6 +131,11 @@ export function TableDetails({
   const tableReservation = reservations.find(
     (reservation) => reservation.id === table?.activeReservationId,
   )
+  const serviceStatus = table ? serviceStatusFor(table, activeOrder) : null
+  const sectionWaiterId =
+    table !== null
+      ? staff.find((member) => member.id === table.waiterUserId)?.id ?? table.waiterUserId
+      : null
 
   if (!table) {
     return (
@@ -128,9 +157,11 @@ export function TableDetails({
           <h2>
             {table.number}
             <StatusPill status={table.status} compact />
+            {serviceStatus ? <ServiceStatusPill status={serviceStatus} compact /> : null}
           </h2>
           <span>
             {table.zoneName} · {table.seats} seats
+            {table.waiterName ? ` · ${table.waiterName}` : ' · Unassigned waiter'}
           </span>
         </div>
         <button
@@ -265,11 +296,18 @@ export function TableDetails({
                   <button
                     type="button"
                     className="tables-secondary-button"
-                    onClick={() => window.print()}
-                    disabled={!canPrint}
-                    title={canPrint ? 'Print bill receipt' : 'Sign in with billing print access'}
+                    onClick={() => onPrintBill(recentOrder)}
+                    disabled={!canPrint || busy || Boolean(recentOrder.billPrintedAt)}
+                    title={
+                      recentOrder.billPrintedAt
+                        ? `Bill printed at ${formatTime(recentOrder.billPrintedAt)}`
+                        : canPrint
+                          ? 'Print bill and mark the table Bill Printed'
+                          : 'Sign in with table service access'
+                    }
                   >
-                    <AppIcon name="printer" size={13} /> Print Bill
+                    <AppIcon name="printer" size={13} />{' '}
+                    {recentOrder.billPrintedAt ? 'Bill Printed' : 'Print Bill'}
                   </button>
                 </div>
               </div>
@@ -283,7 +321,7 @@ export function TableDetails({
                         type="button"
                         className="tables-action-button"
                         onClick={() => onAdvanceOrder(activeOrder, action.status)}
-                        disabled={!canManage || busy}
+                        disabled={!canOperate || busy}
                         title={action.label}
                       >
                         <AppIcon name={action.icon} size={14} />
@@ -294,7 +332,7 @@ export function TableDetails({
                       type="button"
                       className="tables-action-button"
                       onClick={() => onTransfer(table)}
-                      disabled={!canManage || busy}
+                      disabled={!canOperate || busy}
                       title="Transfer order to another table"
                     >
                       <AppIcon name="transfer" size={14} /> Transfer
@@ -325,7 +363,7 @@ export function TableDetails({
                     type="button"
                     className="tables-action-button is-primary"
                     onClick={() => onOpenOrder(table)}
-                    disabled={!canManage || busy}
+                    disabled={!canOperate || busy}
                     title="Open a new dine-in order for this table"
                   >
                     <AppIcon name="plus" size={14} /> Open Order
@@ -353,7 +391,7 @@ export function TableDetails({
                 type="button"
                 className="tables-primary-button tables-primary-compact"
                 onClick={() => onOpenOrder(table)}
-                disabled={!canManage || busy}
+                disabled={!canOperate || busy}
                 title="Open order"
               >
                 <AppIcon name="plus" size={14} /> Open Order
@@ -363,44 +401,144 @@ export function TableDetails({
         ) : null}
 
         {tab === 'details' ? (
-          <div className="tables-detail-grid">
-            <div>
-              <span>Table</span>
-              <strong>{table.number}</strong>
+          <>
+            <div className="tables-detail-grid">
+              <div>
+                <span>Table</span>
+                <strong>{table.number}</strong>
+              </div>
+              <div>
+                <span>Area</span>
+                <strong>{table.zoneName}</strong>
+              </div>
+              <div>
+                <span>Capacity</span>
+                <strong>{table.seats} guests</strong>
+              </div>
+              <div>
+                <span>Shape</span>
+                <strong className="tables-capitalize">{table.shape}</strong>
+              </div>
+              <div>
+                <span>Physical status</span>
+                <StatusPill status={table.status} compact />
+              </div>
+              <div>
+                <span>Service state</span>
+                {serviceStatus ? <ServiceStatusPill status={serviceStatus} compact /> : null}
+              </div>
+              <div>
+                <span>Waiter</span>
+                <strong>{table.waiterName ?? 'Unassigned'}</strong>
+              </div>
+              <div>
+                <span>Guest</span>
+                <strong>{tableReservation?.customerName ?? '—'}</strong>
+              </div>
+              <div>
+                <span>Seated</span>
+                <strong>
+                  {timersEnabled ? formatElapsed(table.occupancyStartedAt) : table.occupancyStartedAt ? formatTime(table.occupancyStartedAt) : '—'}
+                </strong>
+              </div>
+              <div>
+                <span>Last order</span>
+                <strong>
+                  {timersEnabled
+                    ? formatElapsed(table.lastOrderAt)
+                    : table.lastOrderAt
+                      ? formatTime(table.lastOrderAt)
+                      : '—'}
+                </strong>
+              </div>
+              {minChargeEnabled ? (
+                <div>
+                  <span>Minimum charge</span>
+                  <strong>{table.minCharge > 0 ? formatCurrency(table.minCharge) : 'Not set'}</strong>
+                </div>
+              ) : null}
+              <div className="tables-detail-wide">
+                <span>Notes</span>
+                <strong>{table.notes ?? 'No notes'}</strong>
+              </div>
             </div>
-            <div>
-              <span>Zone</span>
-              <strong>{table.zoneName}</strong>
-            </div>
-            <div>
-              <span>Capacity</span>
-              <strong>{table.seats} guests</strong>
-            </div>
-            <div>
-              <span>Shape</span>
-              <strong className="tables-capitalize">{table.shape}</strong>
-            </div>
-            <div>
-              <span>Status</span>
-              <StatusPill status={table.status} compact />
-            </div>
-            <div>
-              <span>Waiter</span>
-              <strong>{table.waiterName ?? 'Unassigned'}</strong>
-            </div>
-            <div>
-              <span>Guest</span>
-              <strong>{tableReservation?.customerName ?? '—'}</strong>
-            </div>
-            <div>
-              <span>Started</span>
-              <strong>{formatElapsed(table.occupancyStartedAt)}</strong>
-            </div>
-            <div className="tables-detail-wide">
-              <span>Notes</span>
-              <strong>{table.notes ?? 'No notes'}</strong>
-            </div>
-          </div>
+
+            {canAssignWaiter ? (
+              <div className="tables-detail-control">
+                <label>
+                  <span>Assigned waiter</span>
+                  <select
+                    value={sectionWaiterId ?? ''}
+                    disabled={busy}
+                    onChange={(event) =>
+                      onAssignWaiter(
+                        table,
+                        event.target.value === '' ? null : Number(event.target.value),
+                      )
+                    }
+                  >
+                    <option value="">Unassigned</option>
+                    {staff.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.fullName}
+                        {member.roles.length > 0 ? ` · ${member.roles.join(', ')}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : null}
+
+            {canOperate && (table.status === 'occupied' || table.status === 'reserved') ? (
+              <div className="tables-detail-control">
+                <span>Guests seated</span>
+                <div className="tables-stepper">
+                  <button
+                    type="button"
+                    onClick={() => onSetGuests(table, Math.max(1, table.guests - 1))}
+                    disabled={busy || table.guests <= 1}
+                    aria-label="Remove a guest"
+                  >
+                    <AppIcon name="minus" size={13} />
+                  </button>
+                  <strong>{table.guests}</strong>
+                  <button
+                    type="button"
+                    onClick={() => onSetGuests(table, Math.min(table.seats, table.guests + 1))}
+                    disabled={busy || table.guests >= table.seats}
+                    aria-label="Add a guest"
+                  >
+                    <AppIcon name="plus" size={13} />
+                  </button>
+                  <small>of {table.seats}</small>
+                </div>
+              </div>
+            ) : null}
+
+            {activeMerge ? (
+              <div className="tables-detail-control">
+                <span>
+                  Merged group {activeMerge.mergeNo} · {activeMerge.tableIds.length} tables
+                </span>
+                <button
+                  type="button"
+                  className="tables-secondary-button"
+                  onClick={() => onUnmerge(activeMerge)}
+                  disabled={!canManage || busy}
+                  title={canManage ? 'Restore the original table orders' : 'Manager access required'}
+                >
+                  <AppIcon name="split" size={13} /> Unmerge tables
+                </button>
+              </div>
+            ) : null}
+
+            {serviceStatus ? (
+              <p className="tables-form-hint">
+                Service state: {SERVICE_STATUS_LABELS[serviceStatus]}. Physical status stays{' '}
+                {STATUS_LABELS[table.status].toLowerCase()} until the order or reservation changes it.
+              </p>
+            ) : null}
+          </>
         ) : null}
 
         {tab === 'history' ? (

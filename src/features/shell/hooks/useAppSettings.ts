@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { unwrap } from '../../../services/ipc'
+import { getElectronApi, unwrap } from '../../../services/ipc'
 
 type SettingsMap = Record<string, unknown>
 
@@ -18,14 +18,14 @@ export function useAppSettings(token: string | null) {
     let active = true
     if (!token) return () => { active = false }
 
-    window.electronAPI.settings
-      .get(token)
-      .then((result) => {
+    void (async () => {
+      try {
+        const result = await getElectronApi().settings.get(token)
         if (active) setSettings({ ...DEFAULT_SETTINGS, ...unwrap(result) })
-      })
-      .catch(() => {
+      } catch {
         if (active) setSettings(DEFAULT_SETTINGS)
-      })
+      }
+    })()
 
     return () => {
       active = false

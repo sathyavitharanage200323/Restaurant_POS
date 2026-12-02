@@ -4,6 +4,8 @@ import type {
   ReservationRecord,
   TableOrderRecord,
   TablesSnapshot,
+  UnmergeResult,
+  ZoneRecord,
 } from '../features/tables/types'
 
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: string }
@@ -125,6 +127,16 @@ export interface ElectronApi {
       token: string,
       positions: Array<{ id: number; x: number; y: number; width: number; height: number }>,
     ): Promise<IpcResult<DiningTableRecord[]>>
+    createZone(token: string, input: unknown): Promise<IpcResult<ZoneRecord>>
+    updateZone(token: string, input: unknown): Promise<IpcResult<ZoneRecord>>
+    deleteZone(token: string, zoneId: number): Promise<IpcResult<{ deleted: boolean }>>
+    assignWaiter(token: string, tableId: number, userId: number | null): Promise<IpcResult<DiningTableRecord>>
+    assignZoneWaiter(
+      token: string,
+      zoneId: number,
+      userId: number | null,
+    ): Promise<IpcResult<{ zoneId: number; userId: number | null; tablesUpdated: number }>>
+    setGuests(token: string, tableId: number, guests: number): Promise<IpcResult<DiningTableRecord>>
     reservations: {
       create(token: string, input: unknown): Promise<IpcResult<ReservationRecord>>
       assign(token: string, reservationId: number, tableId: number): Promise<IpcResult<ReservationRecord>>
@@ -139,11 +151,13 @@ export interface ElectronApi {
     transfer(token: string, sourceTableId: number, destinationTableId: number): Promise<IpcResult<TableOrderRecord>>
     merge(token: string, primaryTableId: number, tableIds: number[]): Promise<IpcResult<TableOrderRecord>>
     splitBill(token: string, orderId: number, splits: unknown): Promise<IpcResult<BillSplitRecord[]>>
+    printBill(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
+    unmerge(token: string, mergeId: number): Promise<IpcResult<UnmergeResult>>
   }
 }
 
 declare global {
   interface Window {
-    electronAPI: ElectronApi
+    electronAPI?: ElectronApi
   }
 }

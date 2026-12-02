@@ -2103,3 +2103,184 @@
   min-height: 30px;
   font-size: 10px;
 }
+
+/* ---------------- SRS service states, timers and area management ---------------- */
+
+.tables-list-row {
+  grid-template-columns: 8px 58px 1fr 1fr auto auto auto;
+}
+
+.tables-status-pill.is-service-free .tables-status-dot {
+  background: var(--table-available);
+}
+
+.tables-status-pill.is-service-occupied .tables-status-dot {
+  background: var(--table-occupied);
+}
+
+.tables-status-pill.is-service-ordered .tables-status-dot {
+  background: var(--warning);
+}
+
+.tables-status-pill.is-service-bill_printed .tables-status-dot {
+  background: var(--accent);
+}
+
+.tables-status-pill.is-service-paid .tables-status-dot {
+  background: var(--success);
+}
+
+.tables-status-pill.is-service-reserved .tables-status-dot {
+  background: var(--table-reserved);
+}
+
+.tables-status-pill.is-service-cleaning .tables-status-dot {
+  background: var(--table-cleaning);
+}
+
+.tables-timer,
+.tables-card-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-muted);
+  font-size: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tables-card-timer {
+  position: absolute;
+  bottom: 5px;
+  right: 6px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--surface);
+}
+
+.tables-card-body .tables-status-pill {
+  max-width: none;
+  overflow: visible;
+  color: var(--text-muted);
+}
+
+.tables-detail-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 9px;
+}
+
+.tables-detail-control > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tables-detail-control > label > span {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tables-detail-control select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 9px;
+}
+
+.tables-detail-control .tables-stepper small {
+  color: var(--text-muted);
+  font-size: 8px;
+}
+
+.tables-zone-manager {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.9fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.tables-zone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.tables-zone-list > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-body);
+  text-align: left;
+}
+
+.tables-zone-list > button:hover {
+  background: var(--surface-alt);
+}
+
+.tables-zone-list > button.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tables-zone-list > button > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tables-zone-list strong {
+  font-size: 10px;
+}
+
+.tables-zone-list small {
+  color: var(--text-muted);
+  font-size: 8px;
+}
+
+.tables-zone-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.tables-secondary-button.is-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.tables-secondary-button.is-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}

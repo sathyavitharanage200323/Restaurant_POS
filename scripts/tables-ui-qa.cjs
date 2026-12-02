@@ -115,8 +115,9 @@ async function run() {
 
     await click('[data-nav-key="tables"]')
     await waitFor('Boolean(document.querySelector(".tables-workspace"))', 'tables workspace')
+    await waitFor('document.querySelectorAll(".tables-table-node").length > 0', 'floor tables')
     const previewTables = await count('.tables-table-node')
-    const previewReservations = await count('.tables-reservation-card')
+    const previewReservations = await count('.tables-res-row')
     record('Tables page renders the persisted floor plan', previewTables >= 1, `${previewTables} tables in the active zone`)
     record('Reservations panel renders persisted reservations', previewReservations >= 1, `${previewReservations} reservations`)
     record('Preview mode blocks write controls', await evaluate(`Boolean(document.querySelector('.tables-notice')) && document.querySelector('.tables-floor-header .tables-primary-button').disabled`))
@@ -190,8 +191,14 @@ async function run() {
       return true;
     })()`)
     await click('button[form="tables-reservation-form"]')
-    await waitFor(`[...document.querySelectorAll('.tables-reservation-card')].some((card) => card.textContent.includes('QA Guest'))`, 'new reservation')
+    await waitFor(`[...document.querySelectorAll('.tables-res-row')].some((card) => card.textContent.includes('QA Guest'))`, 'new reservation')
     record('New reservation is persisted and rendered', true)
+
+    await click('.tables-floor-header-actions .tables-tool-button:first-child')
+    await waitFor('Boolean(document.querySelector("#tables-zone-form"))', 'area manager')
+    record('Area manager opens for authenticated managers', (await count('.tables-zone-list > button')) >= 2)
+    await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await sleep(150)
 
     const sizes = [
       { width: 1920, height: 900 },
