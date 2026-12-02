@@ -8,11 +8,12 @@ import {
 import { AppIcon } from '../../../components/common/AppIcon'
 import type {
   DiningTableRecord,
+  ReservationRecord,
   TableOrderRecord,
   TableStatus,
   ZoneRecord,
 } from '../types'
-import { chairPositions, clamp, STATUS_LABELS } from '../utils'
+import { chairPositions, clamp, formatTime, STATUS_LABELS } from '../utils'
 import { StatusPill } from './StatusPill'
 
 export interface PositionDraft {
@@ -26,6 +27,7 @@ interface FloorPlanProps {
   zones: ZoneRecord[]
   tables: DiningTableRecord[]
   orders: TableOrderRecord[]
+  reservations?: ReservationRecord[]
   activeZoneKey: string
   onZoneChange: (key: string) => void
   selectedId: number | null
@@ -67,6 +69,7 @@ export function FloorPlan({
   zones,
   tables,
   orders,
+  reservations = [],
   activeZoneKey,
   onZoneChange,
   selectedId,
@@ -380,7 +383,7 @@ export function FloorPlan({
               </button>
             ))}
           </div>
-        ) : (
+        ) : editMode ? (
           <div
             className="tables-canvas-size"
             style={{ width: CANVAS_WIDTH * zoom, height: CANVAS_HEIGHT * zoom }}
@@ -481,6 +484,75 @@ export function FloorPlan({
                 )
               })}
             </div>
+          </div>
+        ) : (
+          <div className="tables-grid-view">
+            {visibleTables.map((table) => {
+              const linkedReservation =
+                table.activeReservationId !== null
+                  ? reservations.find((r) => r.id === table.activeReservationId) ?? null
+                  : null
+              let statusLine: string
+              if (table.status === 'occupied') {
+                statusLine = table.waiterName
+                  ? `${table.waiterName}${table.occupancyStartedAt ? ' · ' + formatTime(table.occupancyStartedAt) : ''}`
+                  : table.occupancyStartedAt
+                    ? formatTime(table.occupancyStartedAt)
+                    : 'Occupied'
+              } else if (table.status === 'reserved') {
+                statusLine = linkedReservation
+                  ? `${linkedReservation.customerName} · ${formatTime(linkedReservation.reservationAt)}`
+                  : 'Reserved'
+              } else if (table.status === 'cleaning') {
+                statusLine = 'Cleaning'
+              } else {
+                statusLine = 'Free'
+              }
+              const topCount = Math.min(table.seats, 4)
+              const botCount = Math.max(0, table.seats - 4)
+              return (
+                <button
+                  key={table.id}
+                  type="button"
+                  className={[
+                    'tables-card',
+                    `is-${table.status}`,
+                    selectedId === table.id ? 'is-selected' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => onSelect(table.id)}
+                  aria-pressed={selectedId === table.id}
+                  aria-label={`Table ${table.number}, ${STATUS_LABELS[table.status]}, ${table.seats} seats`}
+                  title={`${table.number} · ${STATUS_LABELS[table.status]}${table.waiterName ? ' · ' + table.waiterName : ''}`}
+                >
+                  <div className="tables-card-chairs tables-card-chairs-top" aria-hidden="true">
+                    {Array.from({ length: topCount }).map((_, i) => (
+                      <span key={i} className="tables-card-chair" />
+                    ))}
+                  </div>
+                  <div className="tables-card-body">
+                    <strong>{table.number}</strong>
+                    <span>{statusLine}</span>
+                  </div>
+                  {botCount > 0 && (
+                    <div className="tables-card-chairs tables-card-chairs-bottom" aria-hidden="true">
+                      {Array.from({ length: botCount }).map((_, i) => (
+                        <span key={i} className="tables-card-chair" />
+                      ))}
+                    </div>
+                  )}
+                  {activeOrders.has(table.id) ? (
+                    <span
+                      className="tables-card-order-badge"
+                      title={`Active order ${activeOrders.get(table.id)?.orderNo ?? ''}`}
+                    >
+                      <AppIcon name="activity" size={9} />
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
           </div>
         )}
       </div>

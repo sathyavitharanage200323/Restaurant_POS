@@ -345,6 +345,7 @@ export function TablesPage({
             zones={snapshot.zones}
             tables={snapshot.tables}
             orders={snapshot.orders}
+            reservations={snapshot.reservations}
             activeZoneKey={activeZoneKey}
             onZoneChange={setZoneKey}
             selectedId={effectiveSelectedId}
