@@ -7,6 +7,7 @@ import { useFeatureFlags } from '../../hooks/useFeatureFlags'
 import { DashboardPage } from '../dashboard/DashboardPage'
 import { OrdersPage } from '../orders/OrdersPage'
 import { POSPage } from '../pos/POSPage'
+import { ProductsPage } from '../products/ProductsPage'
 import { TablesPage } from '../tables/TablesPage'
 import { AppSidebar } from './components/AppSidebar'
 import { ComingSoonPage } from './components/ComingSoonPage'
@@ -89,8 +90,8 @@ export function AppShell() {
   )
 
   const navigate = useCallback(
-    (nextView: AppView, module?: string) => {
-      routerNavigate(pathForView(nextView, module))
+    (view: AppView, module?: string) => {
+      routerNavigate(pathForView(view, module))
     },
     [routerNavigate],
   )
@@ -106,11 +107,13 @@ export function AppShell() {
   const dashboardAllowed = effectiveIsEnabled('dashboard') && permissions.includes('dashboard.view')
   const ordersAllowed = effectiveIsEnabled('orders') && permissions.includes('orders.view')
   const tablesAllowed = effectiveIsEnabled('tables') && permissions.includes('tables.view')
+  const productsAllowed = effectiveIsEnabled('menu_management') && permissions.includes('menu.view')
 
   const restrictedDashboard = route.view === 'dashboard' && !dashboardAllowed
   const restrictedOrders = route.view === 'orders' && !ordersAllowed
   const restrictedTables = route.view === 'tables' && !tablesAllowed
-  const restricted = restrictedDashboard || restrictedOrders || restrictedTables
+  const restrictedProducts = route.view === 'products' && !productsAllowed
+  const restricted = restrictedDashboard || restrictedOrders || restrictedTables || restrictedProducts
   const resolvedView: AppView = restricted ? 'coming-soon' : route.view
   const restrictedModule = restrictedDashboard
     ? 'Dashboard'
@@ -118,7 +121,9 @@ export function AppShell() {
       ? 'Orders'
       : restrictedTables
         ? 'Tables & Floor Plan'
-        : null
+        : restrictedProducts
+          ? 'Menu Management'
+          : null
   const resolvedModule = restrictedModule ?? route.module ?? 'Selected Module'
 
   const handleLogin = useCallback(
@@ -188,6 +193,14 @@ export function AppShell() {
     comingSoonPage
   )
 
+  const productsPage = productsAllowed ? (
+    <ProductsPage
+      onNavigate={(view) => navigate(view as AppView)}
+    />
+  ) : (
+    comingSoonPage
+  )
+
   return (
     <div className={`shell-app${resolvedView === 'pos' ? ' has-pos-view' : ''}`}>
       {mobileNavOpen ? (
@@ -235,7 +248,7 @@ export function AppShell() {
 
         <main
           key={locationKey}
-          className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}`}
+          className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}${resolvedView === 'products' ? ' is-products' : ''}`}
         >
           <div className="shell-page-transition">
             <Routes location={location}>
@@ -244,6 +257,7 @@ export function AppShell() {
               <Route path="/pos" element={posPage} />
               <Route path="/orders" element={ordersPage} />
               <Route path="/orders/:orderId" element={ordersPage} />
+              <Route path="/products" element={productsPage} />
               <Route path="/tables" element={tablesPage} />
               <Route path="/tables/reservations" element={tablesPage} />
               <Route path="*" element={<Navigate to="/" replace />} />

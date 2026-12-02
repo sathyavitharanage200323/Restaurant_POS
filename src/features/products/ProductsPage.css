@@ -1,0 +1,108 @@
+/* Products page shared styles */
+
+.products-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--olive-deep);
+}
+
+.products-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem var(--pos-pad-x);
+  border-bottom: 1px solid var(--pos-divider);
+  background: var(--pos-surface);
+  flex-wrap: wrap;
+}
+
+.products-header .branding {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.products-header h1 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: var(--pos-text);
+  white-space: nowrap;
+}
+
+.header-divider {
+  width: 100%;
+  height: 1px;
+  background: var(--pos-divider);
+  margin: 0.25rem 0;
+  border: 0;
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--pos-border);
+  border-radius: var(--pos-radius-md);
+  background: var(--pos-surface);
+  color: var(--pos-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease;
+  flex-shrink: 0;
+}
+
+.back-button:hover {
+  background: var(--pos-surface-soft);
+}
+
+.pos-button {
+  margin-left: 1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--pos-accent);
+  border-radius: var(--pos-radius-md);
+  background: var(--pos-accent);
+  color: var(--pos-on-accent);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.16s ease;
+  flex-shrink: 0;
+}
+
+.pos-button:hover {
+  background: var(--pos-accent-strong);
+}
+
+.products-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--olive-deep);
+}
+
+.products-body .filter-rail,
+.products-body .menu-search-row {
+  flex-shrink: 0;
+  margin: 0.5rem;
+}
+
+.products-body .product-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.5rem;
+  background: var(--olive-deep);
+}

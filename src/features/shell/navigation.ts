@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-export type AppView = 'dashboard' | 'pos' | 'orders' | 'tables' | 'coming-soon'
+export type AppView = 'dashboard' | 'pos' | 'orders' | 'tables' | 'products' | 'coming-soon'
 
 export interface NavigationItem {
   key: string
@@ -49,6 +49,7 @@ export const ROUTE_PATHS = {
   pos: '/pos',
   orders: '/orders',
   tables: '/tables',
+  products: '/products',
   reservations: '/tables/reservations',
 } as const
 
@@ -177,7 +178,7 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: UtensilsCrossed,
         featureKey: 'menu_management',
         permission: 'menu.view',
-        view: 'coming-soon',
+        view: 'products',
         module: 'Menu Management',
         implemented: true,
       },
@@ -378,6 +379,10 @@ export function resolveRoute(pathname: string, search = ''): ResolvedRoute {
     return { view: 'tables', module: status, tableStatus: status }
   }
 
+  if (pathname === ROUTE_PATHS.products) {
+    return { view: 'products', module: null }
+  }
+
   return { view: 'dashboard', module: null }
 }
 
@@ -396,6 +401,8 @@ export function pathForView(view: AppView, module?: string | null): string {
         : ROUTE_PATHS.tables
     case 'coming-soon':
       return ROUTE_PATHS.dashboard
+    case 'products':
+      return ROUTE_PATHS.products
   }
 }
 

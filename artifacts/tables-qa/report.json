@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T11:27:09.309Z",
+  "generatedAt": "2026-12-02T18:16:29.795Z",
   "passed": false,
   "checks": [
     {
@@ -28,7 +28,7 @@
     "url": "file:///C:/Users/sathy/Desktop/R_POS/Restaurant_POS/dist/index.html#/tables",
     "readyState": "complete",
     "rootHtml": "<div class=\"shell-app\"><aside class=\"shell-sidebar\" aria-label=\"Application navigation\"><div class=\"shell-sidebar-header\"><div class=\"shell-brand-mark\" title=\"LankaServe RMS\" aria-label=\"LankaServe RMS\"><span>LS</span></div><button type=\"button\" class=\"shell-mobile-close\" aria-label=\"Close navigation\" title=\"Close navigation\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-x\" aria-hidden=\"true\"><path d=\"M18 6 6 18\"></path><path d=\"m6 6 12 12\"></path></svg></button><button type=\"button\" class=\"shell-collapse-button\" aria-label=\"Expand sidebar\" title=\"Expand sidebar\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-panel-left-open lucide-sidebar-open\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M9 3v18\"></path><path d=\"m14 9 3 3-3 3\"></path></svg></button></div><nav class=\"shell-nav\" aria-label=\"Main navigation\"><div class=\"shell-nav-group\"><di",
-    "bodyText": "LS\nLankaServe RMS\nRMS · Management Console\nMain Branch\nCtrl K\nLive\nTERM-01\nKDS\nPrinter\n3\nDU\nDemo User\nDemo session\nOPERATIONS\nTables & Floor Plan\nLive seating, reservations and table service from the restaurant database.\n30\nTables\n17\nAvailable\n9\nOccupied\n3\nReserved\n1\nCleaning\nSign in to manage\nPreview mode shows live SQLite data. Sign in to create reservations, open orders and edit the floor plan.\nSign in\nReservations\n3 upcoming · 5 seated\nNew Reservation\nReserved (3)\nChecked-in (5)\n10:45\nT08\nAn",
+    "bodyText": "LS\nLankaServe RMS\nRMS · Management Console\nMain Branch\nCtrl K\nLive\nTERM-01\nKDS\nPrinter\n3\nDU\nDemo User\nDemo session\nOPERATIONS\nTables & Floor Plan\nLive seating, reservations and table service from the restaurant database.\n30\nTables\n17\nAvailable\n9\nOccupied\n3\nReserved\n1\nCleaning\nSign in to manage\nPreview mode shows live SQLite data. Sign in to create reservations, open orders and edit the floor plan.\nSign in\nReservations\n3 upcoming · 5 seated\nNew Reservation\nReserved (3)\nChecked-in (5)\n17:35\nT08\nAn",
     "apiType": "object"
   },
   "consoleMessages": [
