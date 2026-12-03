@@ -20,7 +20,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useFeatureFlags } from '../../hooks/useFeatureFlags'
 import { useToast } from '../../hooks/useToast'
 
-import { getProductCategories, getProductsForAdmin, preview } from '../services/menuApi'
+import { getProductCategories, getProductsForAdmin, preview } from '../../products/services/menuApi'
 
 export function POSPage() {
   const { token } = useAuth()
