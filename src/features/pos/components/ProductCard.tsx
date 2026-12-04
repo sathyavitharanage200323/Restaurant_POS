@@ -14,37 +14,21 @@ export function ProductCard({ product, onAdd }: ProductCardProps) {
       <div className="product-image-wrap">
         <FoodImage className="product-image" src={product.image} alt={product.name} />
         {product.badge ? <span className="product-badge">{product.badge}</span> : null}
-        <span className="favorite-badge" aria-hidden="true">
-          <PosIcon name="heart" size={14} />
-        </span>
       </div>
 
       <div className="product-info">
-        <div className="product-title-row">
-          <h3>{product.name}</h3>
-          <span className="product-code">{product.code}</span>
-        </div>
-
-        <div className="product-meta">
-          <strong className="product-price">{formatLkr(product.price)}</strong>
-          <span className="product-stock">
-            <span className="stock-dot" />
-            In stock
-          </span>
-        </div>
-
-        <div className="product-footer">
-          <button
-            type="button"
-            className="add-button"
-            onClick={() => onAdd(product)}
-            title={`Add ${product.name} to order`}
-            aria-label={`Add ${product.name} to order`}
-          >
-            <PosIcon name="cart" size={16} />
-            Add
-          </button>
-        </div>
+        <h3 className="product-name">{product.name}</h3>
+        <p className="product-price-line">{formatLkr(product.price)}</p>
+        <button
+          type="button"
+          className="add-button"
+          onClick={() => onAdd(product)}
+          title={`Add ${product.name} to order`}
+          aria-label={`Add ${product.name} to order`}
+        >
+          <PosIcon name="cart" size={16} />
+          Add
+        </button>
       </div>
     </article>
   )

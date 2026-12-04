@@ -1,24 +1,43 @@
 import { PosIcon } from './PosIcon'
 
-interface POSStatusBarProps {
-  sessionId: string
-  bufferCount: number
+interface DeviceStatusView {
+  state: 'connected' | 'disconnected' | 'checking' | 'not_configured'
+  label: string
+  detail: string
 }
 
-export function POSStatusBar({ sessionId, bufferCount }: POSStatusBarProps) {
+interface POSStatusBarProps {
+  sessionId: string
+  terminalId: string
+  bufferCount: number
+  kds: DeviceStatusView
+  printer: DeviceStatusView
+}
+
+function stateText(status: DeviceStatusView): string {
+  if (status.state === 'connected') return status.label
+  if (status.state === 'checking') return 'Checking'
+  if (status.state === 'not_configured') return 'Not configured'
+  return 'Disconnected'
+}
+
+export function POSStatusBar({ sessionId, terminalId, bufferCount, kds, printer }: POSStatusBarProps) {
   return (
     <footer className="pos-status-bar">
+      <span className="status-bar-item" title={`Terminal ${terminalId}`}>
+        Terminal <strong>{terminalId}</strong>
+      </span>
       <span className="status-bar-item">
         Session <strong>{sessionId}</strong>
       </span>
       <span className="status-bar-divider" />
-      <span className="status-bar-item">
+      <span className="status-bar-item" title={printer.detail}>
         <PosIcon name="printer" size={12} />
-        Receipt Printer <i>Connected</i>
+        Receipt Printer <i className={`status-state is-${printer.state}`}>{stateText(printer)}</i>
       </span>
-      <span className="status-bar-item">
+      <span className="status-bar-item" title={kds.detail}>
         <PosIcon name="wifi" size={12} />
-        KDS Gateway <i>Connected</i>
+        KDS Gateway <i className={`status-state is-${kds.state}`}>{stateText(kds)}</i>
       </span>
       <span className="status-bar-item">
         Offline Buffer <strong>{bufferCount}</strong>

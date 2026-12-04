@@ -8,7 +8,6 @@ export function usePosUi() {
   const [category, setCategory] = useState<CategoryKey>('all')
   const [activeChip, setActiveChip] = useState<string | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKey>('cash')
-  const [sidebar, setSidebar] = useState('pos')
   const [showFilters, setShowFilters] = useState(true)
   const [voiceActive, setVoiceActive] = useState(false)
 
@@ -23,8 +22,6 @@ export function usePosUi() {
     setActiveChip,
     paymentMethod,
     setPaymentMethod,
-    sidebar,
-    setSidebar,
     showFilters,
     setShowFilters,
     voiceActive,

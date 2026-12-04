@@ -65,3 +65,12 @@ export interface BillTotals {
   loyaltyReward: number
   payable: number
 }
+
+export interface HeldOrder {
+  id: string
+  label: string
+  orderType: OrderTypeKey
+  paymentMethod: PaymentMethodKey
+  lines: OrderLine[]
+  createdAt: string
+}

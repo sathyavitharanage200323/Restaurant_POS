@@ -1,18 +1,43 @@
 import { useCallback, useMemo, useState } from 'react'
 
-import { DEMO_CONFIG } from '../data/sampleData'
 import type { BillTotals, OrderLine, Product } from '../types'
+
+export interface PosBillingConfig {
+  taxEnabled: boolean
+  taxRate: number // percent 0-100
+  serviceChargeEnabled: boolean
+  serviceChargeRate: number // percent 0-100
+  cashRounding: 'none' | 'up' | 'down' | 'nearest'
+  loyaltyRewardRate: number // decimal 0-1
+}
+
+const DEFAULT_BILLING: PosBillingConfig = {
+  taxEnabled: true,
+  taxRate: 8,
+  serviceChargeEnabled: true,
+  serviceChargeRate: 10,
+  cashRounding: 'none',
+  loyaltyRewardRate: 0,
+}
 
 function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function applyCashRounding(value: number, mode: PosBillingConfig['cashRounding']): number {
+  if (mode === 'up') return Math.ceil(value)
+  if (mode === 'down') return Math.floor(value)
+  if (mode === 'nearest') return Math.round(value)
+  return round2(value)
 }
 
 function lineId(product: Product): string {
   return `${product.id}:${product.modifiers[0] ?? 'standard'}`
 }
 
-export function usePosOrder() {
+export function usePosOrder(billing?: Partial<PosBillingConfig>) {
   const [lines, setLines] = useState<OrderLine[]>([])
+  const config: PosBillingConfig = { ...DEFAULT_BILLING, ...billing }
 
   const addProduct = useCallback((product: Product) => {
     const id = lineId(product)
@@ -97,12 +122,17 @@ export function usePosOrder() {
     const subtotal = round2(
       lines.reduce((total, line) => total + line.unitPrice * line.quantity, 0),
     )
-    const serviceCharge = round2(subtotal * DEMO_CONFIG.serviceChargeRate)
-    const governmentTax = round2(subtotal * DEMO_CONFIG.governmentTaxRate)
-    const loyaltyReward = round2(subtotal * DEMO_CONFIG.loyaltyRewardRate)
-    const payable = round2(subtotal + serviceCharge + governmentTax - loyaltyReward)
-    return { subtotal, serviceCharge, governmentTax, loyaltyReward, payable }
-  }, [lines])
+    const serviceCharge = config.serviceChargeEnabled ? round2(subtotal * (config.serviceChargeRate / 100)) : 0
+    const governmentTax = config.taxEnabled ? round2(subtotal * (config.taxRate / 100)) : 0
+    const loyaltyReward = round2(subtotal * config.loyaltyRewardRate)
+    const rawPayable = subtotal + serviceCharge + governmentTax - loyaltyReward
+    const payable = applyCashRounding(Math.max(0, rawPayable), config.cashRounding)
+    return { subtotal, serviceCharge, governmentTax, loyaltyReward, payable: round2(payable) }
+  }, [lines, config.cashRounding, config.loyaltyRewardRate, config.serviceChargeEnabled, config.serviceChargeRate, config.taxEnabled, config.taxRate])
+
+  const replaceLines = useCallback((nextLines: OrderLine[]) => {
+    setLines(nextLines.map((line) => ({ ...line, modifiers: [...line.modifiers] })))
+  }, [])
 
   return {
     lines,
@@ -115,5 +145,6 @@ export function usePosOrder() {
     removeLine,
     clearOrder,
     updateModifier,
+    replaceLines,
   }
 }
