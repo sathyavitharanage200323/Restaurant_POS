@@ -22,7 +22,17 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-export type AppView = 'dashboard' | 'pos' | 'orders' | 'tables' | 'products' | 'coming-soon'
+export type AppView =
+  | 'dashboard'
+  | 'pos'
+  | 'orders'
+  | 'tables'
+  | 'products'
+  | 'customers'
+  | 'inventory'
+  | 'reports'
+  | 'settings'
+  | 'coming-soon'
 
 export interface NavigationItem {
   key: string
@@ -50,6 +60,10 @@ export const ROUTE_PATHS = {
   orders: '/orders',
   tables: '/tables',
   products: '/products',
+  customers: '/customers',
+  inventory: '/inventory',
+  reports: '/reports',
+  settings: '/settings',
   reservations: '/tables/reservations',
 } as const
 
@@ -167,8 +181,7 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: UsersRound,
         featureKey: 'customers',
         permission: 'customers.view',
-        view: 'coming-soon',
-        module: 'Customers',
+        view: 'customers',
         implemented: true,
       },
       {
@@ -200,8 +213,7 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: Boxes,
         featureKey: 'inventory',
         permission: 'inventory.view',
-        view: 'coming-soon',
-        module: 'Inventory',
+        view: 'inventory',
         implemented: true,
       },
       {
@@ -261,8 +273,7 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: BarChart3,
         featureKey: 'reports_analytics',
         permission: 'reports.view',
-        view: 'coming-soon',
-        module: 'Reports & Analytics',
+        view: 'reports',
         implemented: true,
       },
     ],
@@ -289,8 +300,7 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: Settings,
         featureKey: 'settings',
         permission: 'settings.view',
-        view: 'coming-soon',
-        module: 'Settings',
+        view: 'settings',
         implemented: true,
       },
       {
@@ -383,6 +393,22 @@ export function resolveRoute(pathname: string, search = ''): ResolvedRoute {
     return { view: 'products', module: null }
   }
 
+  if (pathname === ROUTE_PATHS.customers) {
+    return { view: 'customers', module: null }
+  }
+
+  if (pathname === ROUTE_PATHS.inventory) {
+    return { view: 'inventory', module: null }
+  }
+
+  if (pathname === ROUTE_PATHS.reports) {
+    return { view: 'reports', module: null }
+  }
+
+  if (pathname === ROUTE_PATHS.settings) {
+    return { view: 'settings', module: null }
+  }
+
   return { view: 'dashboard', module: null }
 }
 
@@ -401,6 +427,14 @@ export function pathForView(view: AppView, module?: string | null): string {
         : ROUTE_PATHS.tables
     case 'coming-soon':
       return ROUTE_PATHS.dashboard
+    case 'customers':
+      return ROUTE_PATHS.customers
+    case 'inventory':
+      return ROUTE_PATHS.inventory
+    case 'reports':
+      return ROUTE_PATHS.reports
+    case 'settings':
+      return ROUTE_PATHS.settings
     case 'products':
       return ROUTE_PATHS.products
   }
