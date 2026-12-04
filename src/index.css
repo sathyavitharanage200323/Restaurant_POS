@@ -3,43 +3,60 @@
   --font-heading: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-  /* Semantic design tokens — Light POS. */
-  --bg: #EFE9E3;
-  --surface: #F9F8F6;
-  --surface-alt: #EFE9E3;
-  --border: #D9CFC7;
-  --primary: #C9B59C;
-  --primary-hover: #B7A089;
-  --accent: #C9B59C;
-  --accent-text: #2E2A26;
-  --on-primary: #2E2A26;
-  --price: #8f6a1d;
-  --text: #2E2A26;
-  --text-muted: #6F6A64;
-  --success: #247a48;
-  --warning: #c77d0a;
-  --danger: #c0392b;
-  --info: #2563a8;
-  --shadow: 0 4px 16px rgba(30, 30, 30, 0.06);
-  --glow: var(--shadow);
-  --sidebar: var(--primary);
+  /* Semantic design tokens — Light theme. */
+  --bg: #F3EEE7;
+  --surface: #FFFDFC;
+  --surface-alt: #EFE7DE;
+  --border: #DDD1C3;
+  --primary: #8B6A4B;
+  --primary-hover: #7A5C40;
+  --accent: #B8925A;
+  --accent-hover: #A8834D;
+  --accent-text: #2E241B;
+  --on-primary: #FFF9F3;
+  --on-accent: #2E241B;
+  --price: #8A6420;
+  --text: #2B2621;
+  --text-muted: #645C54;
+  --text-faint: #8A827A;
+  --success: #1F7A4D;
+  --warning: #B87400;
+  --danger: #C24133;
+  --info: #2468A8;
+  --shadow: 0 4px 16px rgba(43, 38, 33, 0.06);
+  --glow: 0 6px 18px rgba(139, 106, 75, 0.18);
+  --sidebar: #CBB38F;
 
-  /* Derived tokens keep every POS rule variable-only. */
-  --chrome-text: #ffffff;
-  --chrome-muted: rgba(255, 255, 255, 0.76);
-  --chrome-faint: rgba(255, 255, 255, 0.58);
-  --chrome-line: rgba(255, 255, 255, 0.14);
-  --chrome-hover: rgba(255, 255, 255, 0.1);
-  --chrome-active: #ffffff;
-  --chrome-active-text: var(--primary);
-  --primary-soft: rgba(201, 181, 156, 0.1);
-  --accent-soft: rgba(201, 181, 156, 0.16);
-  --success-soft: rgba(36, 122, 72, 0.12);
-  --danger-soft: rgba(192, 57, 43, 0.12);
-  --warning-soft: rgba(199, 125, 10, 0.14);
-  --info-soft: rgba(37, 99, 168, 0.12);
-  --on-primary-soft: rgba(255, 255, 255, 0.16);
-  --overlay-scrim: rgba(30, 30, 30, 0.42);
+  /* Derived tokens keep component rules semantic. */
+  --chrome-text: #2B2621;
+  --chrome-muted: rgba(43, 38, 33, 0.72);
+  --chrome-faint: rgba(43, 38, 33, 0.52);
+  --chrome-line: rgba(43, 38, 33, 0.12);
+  --chrome-hover: rgba(43, 38, 33, 0.07);
+  --chrome-active: var(--primary);
+  --chrome-active-text: var(--on-primary);
+  --primary-soft: rgba(139, 106, 75, 0.12);
+  --primary-softer: rgba(139, 106, 75, 0.08);
+  --accent-soft: rgba(184, 146, 90, 0.16);
+  --success-soft: rgba(31, 122, 77, 0.12);
+  --danger-soft: rgba(194, 65, 51, 0.12);
+  --warning-soft: rgba(184, 116, 0, 0.14);
+  --info-soft: rgba(36, 104, 168, 0.12);
+  --on-primary-soft: rgba(255, 249, 243, 0.18);
+  --overlay-scrim: rgba(32, 28, 24, 0.42);
+
+  /* Shell semantic tokens. */
+  --shell-bg: #CBB38F;
+  --shell-bg-soft: #C1A77F;
+  --shell-border: rgba(43, 38, 33, 0.12);
+  --shell-text: #2B2621;
+  --shell-muted: rgba(43, 38, 33, 0.66);
+  --shell-icon: rgba(43, 38, 33, 0.72);
+  --shell-hover: rgba(43, 38, 33, 0.08);
+  --shell-active: var(--primary);
+  --shell-active-text: var(--on-primary);
+  --shell-tooltip-bg: #2B2621;
+  --shell-tooltip-text: #FFF9F3;
 
   /* Compact layout tokens. */
   --pos-control-h: clamp(2.5rem, 4.6vh, 2.75rem);
@@ -66,8 +83,8 @@
   --pos-chrome-strong: var(--primary-hover);
   --pos-on-chrome: var(--chrome-text);
   --pos-accent: var(--accent);
-  --pos-accent-strong: var(--accent);
-  --pos-on-accent: var(--accent-text);
+  --pos-accent-strong: var(--accent-hover);
+  --pos-on-accent: var(--on-accent);
   --pos-price: var(--price);
   --pos-text: var(--text);
   --pos-muted: var(--text-muted);
@@ -90,7 +107,7 @@
   --pos-shadow-raised: var(--shadow);
   --pos-glow: var(--glow);
 
-  /* Legacy aliases — keep Dashboard and other routes working unchanged. */
+  /* Legacy aliases — keep existing routes/components working. */
   --olive: var(--primary);
   --olive-deep: var(--bg);
   --olive-panel: var(--surface);
@@ -98,9 +115,9 @@
   --olive-hover: var(--surface-alt);
   --olive-line: var(--border);
   --gold: var(--accent);
-  --gold-light: var(--accent);
+  --gold-light: var(--accent-hover);
   --gold-pale: var(--price);
-  --on-gold: var(--accent-text);
+  --on-gold: var(--on-accent);
   --sage: var(--success);
   --sage-light: var(--success);
   --slate: var(--text-muted);
@@ -136,22 +153,22 @@
   --table-reserved-soft: var(--warning-soft);
   --table-cleaning-soft: var(--info-soft);
 
-  /* Navigation rail — midnight charcoal with coral active state. */
-  --nav-bg: #111827;
-  --nav-bg-soft: #151d2c;
-  --nav-border: rgba(255, 255, 255, 0.09);
-  --nav-separator: rgba(255, 255, 255, 0.1);
-  --nav-icon: var(--text-muted);
-  --nav-icon-hover: var(--chrome-active);
-  --nav-text: var(--text);
-  --nav-muted: var(--text-muted);
-  --nav-hover: rgba(46,42,38,0.06);
-  --nav-active: var(--primary);
+  /* Navigation / shell defaults (light). */
+  --nav-bg: var(--shell-bg);
+  --nav-bg-soft: var(--shell-bg-soft);
+  --nav-border: var(--shell-border);
+  --nav-separator: rgba(43, 38, 33, 0.1);
+  --nav-icon: var(--shell-icon);
+  --nav-icon-hover: var(--shell-text);
+  --nav-text: var(--shell-text);
+  --nav-muted: var(--shell-muted);
+  --nav-hover: var(--shell-hover);
+  --nav-active: var(--shell-active);
   --nav-active-hover: var(--primary-hover);
-  --nav-tooltip-bg: var(--bg);
+  --nav-tooltip-bg: var(--shell-tooltip-bg);
 
-  --sidebar-gradient: linear-gradient(180deg, var(--sidebar), var(--primary-hover));
-  --topnav-gradient: linear-gradient(180deg, var(--sidebar), var(--primary-hover));
+  --sidebar-gradient: var(--nav-bg);
+  --topnav-gradient: var(--surface);
   --card-gradient: linear-gradient(158deg, var(--surface), var(--surface-alt));
   --panel-gradient: linear-gradient(160deg, var(--surface), var(--surface-alt));
 
@@ -195,7 +212,7 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Dark POS — navy slate with coral accents. */
+/* Dark theme — navy slate with coral accents. */
 :root[data-theme='dark'] {
   --bg: #1F1D2B;
   --sidebar: #252836;
@@ -205,12 +222,16 @@
   --primary: #EA7C69;
   --primary-hover: #F08C7A;
   --primary-soft: rgba(234, 124, 105, 0.14);
+  --primary-softer: rgba(234, 124, 105, 0.08);
   --accent: #EA7C69;
+  --accent-hover: #F08C7A;
   --accent-text: #1F1D2B;
   --on-primary: #1F1D2B;
-  --price: #EA7C69;
+  --on-accent: #1F1D2B;
+  --price: #FFB572;
   --text: #FFFFFF;
   --text-muted: #ABBBC2;
+  --text-faint: #8F9DA5;
   --success: #50D1AA;
   --warning: #FFB572;
   --danger: #FF7CA3;
@@ -224,7 +245,7 @@
   --chrome-line: #393C49;
   --chrome-hover: rgba(171, 187, 194, 0.08);
   --chrome-active: var(--primary);
-  --chrome-active-text: var(--accent-text);
+  --chrome-active-text: var(--on-primary);
   --accent-soft: rgba(234, 124, 105, 0.14);
   --success-soft: rgba(80, 209, 170, 0.14);
   --danger-soft: rgba(255, 124, 163, 0.14);
@@ -233,9 +254,34 @@
   --on-primary-soft: rgba(31, 29, 43, 0.14);
   --overlay-scrim: rgba(8, 7, 14, 0.6);
 
+  --shell-bg: #252836;
+  --shell-bg-soft: #2D303E;
+  --shell-border: #393C49;
+  --shell-text: #FFFFFF;
+  --shell-muted: #ABBBC2;
+  --shell-icon: #ABBBC2;
+  --shell-hover: rgba(171, 187, 194, 0.08);
+  --shell-active: var(--primary);
+  --shell-active-text: var(--on-primary);
+  --shell-tooltip-bg: #1F1D2B;
+  --shell-tooltip-text: #FFFFFF;
+
+  --nav-bg: var(--shell-bg);
+  --nav-bg-soft: var(--shell-bg-soft);
+  --nav-border: var(--shell-border);
+  --nav-separator: rgba(57, 60, 73, 0.9);
+  --nav-icon: var(--shell-icon);
+  --nav-icon-hover: var(--shell-text);
+  --nav-text: var(--shell-text);
+  --nav-muted: var(--shell-muted);
+  --nav-hover: var(--shell-hover);
+  --nav-active: var(--shell-active);
+  --nav-active-hover: var(--primary-hover);
+  --nav-tooltip-bg: var(--shell-tooltip-bg);
+
   --pos-chrome-strong: var(--surface-alt);
   --pos-primary-strong: var(--primary-hover);
-  --pos-accent-strong: var(--accent);
+  --pos-accent-strong: var(--accent-hover);
   --pos-shadow-sm: none;
   --pos-shadow-card: none;
   --pos-shadow-raised: var(--shadow);
@@ -248,173 +294,123 @@
   --panel-gradient: var(--surface);
 }
 
-/* Light-only rules — scoped so they do not apply when data-theme='dark' */
-:root:not([data-theme='dark']) {
-  /* Top navigation bar — light mode dark charcoal text and icons */
-  :root:not([data-theme='dark']) .shell-topnav {
-    --icon: #1F1F1F;
-    --placeholder: #9A948E;
-    --border: #D9CFC7;
-    background: var(--surface);
-    border-bottom-color: #D9CFC7;
-  }
-
-  /* Sidebar — warm sand in light mode */
-  :root:not([data-theme='dark']) .shell-sidebar {
-    background: #C8B48A;
-    --nav-bg: #C8B48A;
-    --nav-bg-soft: #BFA87E;
-    --nav-border: rgba(0, 0, 0, 0.10);
-    --nav-separator: rgba(0, 0, 0, 0.10);
-    --nav-icon: rgba(46, 42, 38, 0.65);
-    --nav-icon-hover: #2E2A26;
-    --nav-text: #2E2A26;
-    --nav-muted: rgba(46, 42, 38, 0.55);
-    --nav-hover: rgba(0, 0, 0, 0.08);
-    --nav-tooltip-bg: #BFA87E;
-  }
-
-  /* ---------- Brand ---------- */
-  :root:not([data-theme='dark']) .shell-top-brand strong {
-    color: #1F1F1F;
-  }
-  :root:not([data-theme='dark']) .shell-top-brand span {
-    color: var(--placeholder);
-  }
-
-  /* ---------- Branch selector ---------- */
-  :root:not([data-theme='dark']) .shell-top-branch > button,
-  :root:not([data-theme='dark']) .shell-branch-static {
-    color: #1F1F1F;
-    border-color: var(--border);
-    background: var(--surface);
-  }
-  :root:not([data-theme='dark']) .shell-top-branch > button:hover {
-    border-color: var(--primary);
-    color: var(--primary);
-  }
-
-  /* ---------- Search ---------- */
-  :root:not([data-theme='dark']) .shell-top-search {
-    --border: var(--border);
-    --bg: var(--surface);
-  }
-  :root:not([data-theme='dark']) .shell-top-search input {
-    color: #1F1F1F;
-  }
-  :root:not([data-theme='dark']) .shell-top-search input::placeholder {
-    color: var(--placeholder);
-  }
-  :root:not([data-theme='dark']) .shell-top-search:focus-within {
-    border-color: var(--primary);
-    background: var(--surface-input-strong);
-  }
-
-  /* ---------- Status pills ---------- */
-  :root:not([data-theme='dark']) .shell-status-pill {
-    border-color: var(--border);
-    color: #1F1F1F;
-    background: var(--surface-soft);
-  }
-  :root:not([data-theme='dark']) .shell-status-pill.is-connected {
-    border-color: var(--sage-border-strong);
-    color: var(--sage-light);
-    background: var(--sage-soft);
-  }
-
-  /* ---------- Actions (icons, avatar, profile) ---------- */
-  :root:not([data-theme='dark']) .shell-top-actions .shell-icon-badge {
-    --badge-bg: var(--primary);
-    --badge-fg: var(--on-primary);
-  }
-  :root:not([data-theme='dark']) .shell-avatar {
-    --avatar-bg: var(--primary);
-    --avatar-fg: var(--on-primary);
-  }
-  :root:not([data-theme='dark']) .shell-profile-button {
-    color: #1F1F1F;
-  }
-  :root:not([data-theme='dark']) .shell-profile-button:hover {
-    border-color: var(--olive-line);
-    background: var(--olive-hover);
-  }
-
-  /* ---------- Icon buttons, mobile nav toggle, collapse button ---------- */
-  :root:not([data-theme='dark']) .shell-topnav .shell-top-icon-button {
-    border-color: #D9CFC7;
-    background: var(--surface);
-    color: #2E2A26;
-  }
-  :root:not([data-theme='dark']) .shell-topnav .shell-top-icon-button:hover {
-    border-color: #B7A089;
-    background: #EFE9E3;
-    color: #2E2A26;
-  }
-  :root:not([data-theme='dark']) .shell-topnav .shell-mobile-nav-button {
-    color: #2E2A26;
-  }
-  /* Profile copy text */
-  :root:not([data-theme='dark']) .shell-profile-copy strong {
-    color: #2E2A26;
-  }
-  :root:not([data-theme='dark']) .shell-profile-copy small {
-    color: #6F6A64;
-  }
-  /* Icon badge */
-  :root:not([data-theme='dark']) .shell-icon-badge {
-    background: #2E2A26;
-    color: #F9F8F6;
-    border-color: var(--surface);
-  }
-}
-
-/* Chrome foregrounds are explicit tokens so both themes stay readable. */
+/* Shell chrome uses semantic tokens in both themes. */
 :root .shell-sidebar,
 :root .shell-topnav {
-  --text: var(--chrome-text);
-  --text-muted: var(--chrome-muted);
+  --text: var(--shell-text);
+  --text-muted: var(--shell-muted);
   --text-faint: var(--chrome-faint);
-  --olive-line: var(--chrome-line);
-  --olive-hover: var(--chrome-hover);
-  --gold-soft: var(--accent-soft);
-  --gold-line: var(--accent);
-  --gold-light: var(--accent);
-  --gold-pale: var(--price);
+  --olive-line: var(--nav-border);
+  --olive-hover: var(--nav-hover);
+  --gold-soft: var(--primary-soft);
+  --gold-line: var(--primary);
+  --gold-light: var(--shell-text);
+  --gold-pale: var(--shell-muted);
 }
 
-/* Light mode — top nav bar must use dark text/icons for readability.
-   The global rule above sets white chrome tokens for both themes; this
-   block overrides only the topnav (not the sidebar) back to dark values. */
-:root:not([data-theme='dark']) .shell-topnav {
-  --text: #2E2A26;
-  --text-muted: #6F6A64;
-  --text-faint: #9A948E;
-  --olive-line: #D9CFC7;
-  --olive-hover: #EFE9E3;
-  --gold-line: #B7A089;
-  --gold-light: #2E2A26;
-  --gold-soft: rgba(201, 181, 156, 0.18);
-  --gold-pale: #6F6A64;
-  color: #2E2A26;
-}
-
-/* Light mode — sidebar also needs dark text on the warm sand background */
 :root:not([data-theme='dark']) .shell-sidebar {
-  --text: #2E2A26;
-  --text-muted: rgba(46, 42, 38, 0.65);
-  --text-faint: rgba(46, 42, 38, 0.45);
-  --olive-line: rgba(0, 0, 0, 0.12);
-  --olive-hover: rgba(0, 0, 0, 0.08);
-  --gold-line: rgba(46, 42, 38, 0.4);
-  --gold-light: #2E2A26;
-  --gold-soft: rgba(0, 0, 0, 0.08);
-  color: #2E2A26;
+  background: var(--nav-bg);
+  color: var(--shell-text);
+}
+
+:root:not([data-theme='dark']) .shell-topnav {
+  background: var(--surface);
+  border-bottom-color: var(--border);
+  color: var(--text);
+  --text: var(--text);
+  --text-muted: var(--text-muted);
+  --text-faint: var(--text-faint);
+  --olive-line: var(--border);
+  --olive-hover: var(--surface-alt);
+  --gold-line: var(--primary);
+  --gold-light: var(--text);
+  --gold-soft: var(--primary-soft);
+  --gold-pale: var(--text-muted);
+}
+
+:root:not([data-theme='dark']) .shell-topnav .shell-top-icon-button {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+:root:not([data-theme='dark']) .shell-topnav .shell-top-icon-button:hover {
+  border-color: var(--primary);
+  background: var(--primary-softer);
+  color: var(--primary);
+}
+
+:root:not([data-theme='dark']) .shell-status-pill {
+  border-color: var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+
+:root:not([data-theme='dark']) .shell-status-pill.is-connected {
+  border-color: rgba(31, 122, 77, 0.28);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+:root:not([data-theme='dark']) .shell-profile-button {
+  color: var(--text);
+}
+
+:root:not([data-theme='dark']) .shell-profile-button:hover {
+  border-color: var(--border);
+  background: var(--surface-alt);
+}
+
+:root:not([data-theme='dark']) .shell-profile-copy strong {
+  color: var(--text);
+}
+
+:root:not([data-theme='dark']) .shell-profile-copy small {
+  color: var(--text-muted);
+}
+
+:root:not([data-theme='dark']) .shell-top-search {
+  border-color: var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+
+:root:not([data-theme='dark']) .shell-top-search input {
+  color: var(--text);
+}
+
+:root:not([data-theme='dark']) .shell-top-search input::placeholder {
+  color: var(--text-faint);
+}
+
+:root:not([data-theme='dark']) .shell-top-search:focus-within {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+:root:not([data-theme='dark']) .shell-top-branch > button,
+:root:not([data-theme='dark']) .shell-branch-static {
+  border-color: var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+:root:not([data-theme='dark']) .shell-top-branch > button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+:root:not([data-theme='dark']) .shell-icon-badge {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--surface);
 }
 
 :root .shell-nav-item.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-color: transparent;
+  background: var(--nav-active);
+  color: var(--shell-active-text);
+  box-shadow: none;
 }
 
 .shell-app.has-pos-view .shell-nav-item.is-active {
@@ -425,9 +421,9 @@
 }
 
 :root .shell-nav-badge {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: transparent;
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 /* Search field sits inside a dark chrome bar but must stay readable. */
@@ -471,7 +467,6 @@
 :root .bottom-category.is-active,
 :root .bottom-filter-button.is-active,
 :root .voice-button.is-active,
-:root .sidebar-nav-item.is-active,
 :root .dash-range-selector button.is-active,
 :root .dash-chart-selector button.is-active {
   border-color: var(--primary);
