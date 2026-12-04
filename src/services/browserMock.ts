@@ -79,10 +79,18 @@ const EMPTY_SUMMARY: TablesSummary = {
   upcomingReservations: 0,
 }
 
+const DEMO_CUSTOMERS: TablesSnapshot['customers'] = [
+  { id: 1, name: 'Nimal Perera', phone: '077-123-4567', email: 'nimal.perera@example.com', notes: 'Prefers window seating.' },
+  { id: 2, name: 'Kavindi Fernando', phone: '071-555-0182', email: 'kavindi.f@example.com', notes: 'Regular lunch customer.' },
+  { id: 3, name: 'Ruwan Silva', phone: '076-222-3344', email: null, notes: 'Allergic to peanuts.' },
+  { id: 4, name: 'Priya Wickramasinghe', phone: '075-888-9012', email: 'priya.w@example.com', notes: 'Birthday reservations; prefers quiet corner.' },
+  { id: 5, name: 'Sunil Jayawardena', phone: '070-444-7788', email: 'sunil.j@example.com', notes: null },
+]
+
 const EMPTY_TABLES: TablesSnapshot = {
   zones: [],
   tables: [],
-  customers: [],
+  customers: DEMO_CUSTOMERS,
   reservations: [],
   orders: [],
   activities: [],
@@ -383,6 +391,42 @@ export const browserMock: ElectronApi = {
     },
     async unmerge() {
       return fail('Not supported in browser mode.')
+    },
+  },
+
+  pos: {
+    async createSale(_token: string, input: unknown) {
+      const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
+      const lines = Array.isArray(payload.lines) ? payload.lines as Array<Record<string, unknown>> : []
+      const total = typeof payload.total === 'number' ? payload.total : 0
+      const tendered = typeof payload.tenderedAmount === 'number' ? payload.tenderedAmount : total
+      const now = new Date()
+      const receiptNo = `POS-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getTime()).slice(-6)}`
+      return ok({
+        id: Date.now(),
+        receiptNo,
+        orderType: String(payload.orderType ?? 'dine-in'),
+        paymentMethod: String(payload.paymentMethod ?? 'cash'),
+        paymentStatus: 'paid',
+        subtotal: typeof payload.subtotal === 'number' ? payload.subtotal : 0,
+        serviceCharge: typeof payload.serviceCharge === 'number' ? payload.serviceCharge : 0,
+        taxAmount: typeof payload.taxAmount === 'number' ? payload.taxAmount : 0,
+        discountAmount: typeof payload.discountAmount === 'number' ? payload.discountAmount : 0,
+        total,
+        tenderedAmount: tendered,
+        changeAmount: Math.max(0, tendered - total),
+        paymentReference: typeof payload.paymentReference === 'string' ? payload.paymentReference : null,
+        terminalId: typeof payload.terminalId === 'string' ? payload.terminalId : null,
+        cashierName: 'Browser Demo',
+        createdAt: now.toISOString(),
+        lines: lines.map((l) => ({
+          name: String(l.name ?? ''),
+          unitPrice: typeof l.unitPrice === 'number' ? l.unitPrice : 0,
+          quantity: typeof l.quantity === 'number' ? l.quantity : 0,
+          modifiers: Array.isArray(l.modifiers) ? l.modifiers.filter((m): m is string => typeof m === 'string') : [],
+          lineTotal: (typeof l.unitPrice === 'number' ? l.unitPrice : 0) * (typeof l.quantity === 'number' ? l.quantity : 0),
+        })),
+      })
     },
   },
 }

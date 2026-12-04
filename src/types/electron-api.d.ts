@@ -58,6 +58,32 @@ export interface BackupInfo {
   createdAt: string
 }
 
+export interface PosSaleRecord {
+  id: number
+  receiptNo: string
+  orderType: string
+  paymentMethod: string
+  paymentStatus: string
+  subtotal: number
+  serviceCharge: number
+  taxAmount: number
+  discountAmount: number
+  total: number
+  tenderedAmount: number
+  changeAmount: number
+  paymentReference: string | null
+  terminalId: string | null
+  cashierName: string | null
+  createdAt: string
+  lines: Array<{
+    name: string
+    unitPrice: number
+    quantity: number
+    modifiers: string[]
+    lineTotal: number
+  }>
+}
+
 export interface ElectronApi {
   getAppVersion(): Promise<string>
   auth: {
@@ -153,6 +179,9 @@ export interface ElectronApi {
     splitBill(token: string, orderId: number, splits: unknown): Promise<IpcResult<BillSplitRecord[]>>
     printBill(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
     unmerge(token: string, mergeId: number): Promise<IpcResult<UnmergeResult>>
+  }
+  pos: {
+    createSale(token: string, input: unknown): Promise<IpcResult<PosSaleRecord>>
   }
 }
 

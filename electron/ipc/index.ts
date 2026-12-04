@@ -22,6 +22,7 @@ import {
 } from '../services/feature-service'
 import { listAudit } from '../services/audit-service'
 import { assignRoleToUser, listPermissions, listRoles } from '../services/rbac-service'
+import { createPosSale } from '../services/pos-sales-service'
 import { getSettings, updateSettings } from '../services/settings-service'
 import { registerTablesIpcHandlers } from './tables-handlers'
 
@@ -236,6 +237,13 @@ export function registerIpcHandlers(): void {
     handleIpc(() => {
       requirePermission(token, 'db.test')
       return databaseStatus(getDatabase())
+    }),
+  )
+
+  ipcMain.handle('pos:createSale', (_event, token: unknown, input: unknown) =>
+    handleIpc(() => {
+      const actor = requirePermission(token, 'pos.access')
+      return createPosSale(input, actor)
     }),
   )
 

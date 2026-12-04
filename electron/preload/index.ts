@@ -239,6 +239,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     unmerge: (token: string, mergeId: number): Promise<IpcResult<UnmergeResult>> =>
       ipcRenderer.invoke('tables:unmerge', token, mergeId),
   },
+
+  pos: {
+    createSale: (token: string, input: unknown): Promise<IpcResult<unknown>> =>
+      ipcRenderer.invoke('pos:createSale', token, input),
+  },
 })
 
 // Keep a single erased type for renderer helpers that only need the customer shape.
