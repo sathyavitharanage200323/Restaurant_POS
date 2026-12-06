@@ -29,14 +29,10 @@ import { usePosUi } from './hooks/usePosUi'
 import { useProductCatalog } from './hooks/useProductCatalog'
 import type { HeldOrder } from './types'
 
-<<<<<<< HEAD
-import { getProductCategories, getProductsForAdmin, preview } from '../../products/services/menuApi'
-=======
 interface POSPageProps {
   token?: string | null
   settings?: Record<string, unknown>
 }
->>>>>>> origin
 
 const HELD_ORDERS_KEY = 'lankaserve.pos.held-orders'
 
