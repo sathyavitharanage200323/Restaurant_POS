@@ -864,7 +864,7 @@
   gap: 1px;
   border: 1.5px solid var(--table-available);
   background: var(--table-available-soft);
-  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-sm);
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
@@ -900,7 +900,7 @@
 }
 
 .tables-table-node.is-selected .tables-table-top {
-  box-shadow: 0 0 0 3px var(--accent-soft), 0 3px 10px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow-raised);
 }
 
 .tables-table-node.is-selected::after {
@@ -1958,7 +1958,7 @@
   border: 1px solid var(--accent);
   border-radius: 50%;
   background: var(--accent);
-  color: var(--accent-text, #fff);
+  color: var(--on-primary);
 }
 
 /* ── Reservations redesign ── */

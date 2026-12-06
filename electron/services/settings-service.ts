@@ -23,6 +23,9 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   'billing.serviceChargeRate': 0,
   'billing.cashRounding': 'none',
   'system.backupLocation': '',
+  'kds.enabled': false,
+  'kds.endpointUrl': '',
+  'printer.receiptName': '',
 }
 
 const ALLOWED = new Set(Object.keys(DEFAULT_SETTINGS))
@@ -57,6 +60,7 @@ function validate(key: string, value: unknown): void {
       break
     case 'billing.taxEnabled':
     case 'billing.serviceChargeEnabled':
+    case 'kds.enabled':
       if (typeof value !== 'boolean') {
         throw new AppError('VALIDATION_ERROR', 'This setting must be true or false.')
       }
@@ -70,6 +74,8 @@ function validate(key: string, value: unknown): void {
     case 'branch.name':
     case 'terminal.id':
     case 'system.backupLocation':
+    case 'kds.endpointUrl':
+    case 'printer.receiptName':
       if (typeof value !== 'string') {
         throw new AppError('VALIDATION_ERROR', 'This setting must be text.')
       }

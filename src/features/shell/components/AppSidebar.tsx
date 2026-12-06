@@ -165,9 +165,11 @@ export function AppSidebar({
       aria-label="Application navigation"
     >
       <div className="shell-sidebar-header">
-        <div className="shell-brand-mark" title="LankaServe RMS" aria-label="LankaServe RMS">
-          <span>LS</span>
-        </div>
+        {expanded || mobileOpen ? (
+          <div className="shell-brand-mark" title="LankaServe RMS" aria-label="LankaServe RMS">
+            <span>LS</span>
+          </div>
+        ) : null}
         {expanded || mobileOpen ? (
           <div className="shell-brand-copy">
             <strong>LankaServe RMS</strong>

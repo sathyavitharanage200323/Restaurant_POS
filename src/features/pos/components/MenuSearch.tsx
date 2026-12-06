@@ -8,6 +8,7 @@ interface MenuSearchProps {
   voiceActive: boolean
   onVoiceToggle: () => void
   inputRef: RefObject<HTMLInputElement | null>
+  showVoiceButton?: boolean
 }
 
 export function MenuSearch({
@@ -16,6 +17,7 @@ export function MenuSearch({
   voiceActive,
   onVoiceToggle,
   inputRef,
+  showVoiceButton = true,
 }: MenuSearchProps) {
   return (
     <div className="menu-search-row">
@@ -31,16 +33,18 @@ export function MenuSearch({
         />
         <kbd>Ctrl K</kbd>
       </label>
-      <button
-        type="button"
-        className={`voice-button${voiceActive ? ' is-active' : ''}`}
-        onClick={onVoiceToggle}
-        aria-pressed={voiceActive}
-        title="Voice Order (demo)"
-      >
-        <PosIcon name="mic" size={16} />
-        <span>Voice Order</span>
-      </button>
+      {showVoiceButton ? (
+        <button
+          type="button"
+          className={`voice-button${voiceActive ? ' is-active' : ''}`}
+          onClick={onVoiceToggle}
+          aria-pressed={voiceActive}
+          title="Voice Order (demo)"
+        >
+          <PosIcon name="mic" size={16} />
+          <span>Voice Order</span>
+        </button>
+      ) : null}
     </div>
   )
 }

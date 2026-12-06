@@ -5,6 +5,7 @@ import { AppIcon } from '../../../components/common/AppIcon'
 import { ThemeToggle } from '../../../components/common/ThemeToggle'
 import type { AuthIdentity } from '../../../types/electron-api'
 import { settingString } from '../hooks/useAppSettings'
+import { useDeviceStatus } from '../hooks/useDeviceStatus'
 import { SEARCH_ITEMS } from '../navigation'
 
 interface TopNavigationProps {
@@ -19,7 +20,7 @@ interface TopNavigationProps {
   onSignIn: () => void
 }
 
-type OpenPanel = 'branch' | 'notifications' | 'profile' | 'search' | null
+type OpenPanel = 'branch' | 'notifications' | 'profile' | 'search' | 'terminal' | 'kds' | 'printer' | null
 
 const BRANCHES = ['Main Branch', 'Colombo Fort Branch', 'Kandy Branch']
 
@@ -69,6 +70,7 @@ export function TopNavigation({
   const branch = branchOverride ?? settingString(settings, 'branch.name', 'Main Branch')
   const terminalId = settingString(settings, 'terminal.id', 'TERM-01')
   const userName = identity?.fullName ?? 'Demo User'
+  const { kds, printer, checkKds, checkPrinter } = useDeviceStatus(settings)
   const matchedSuggestions = SEARCH_ITEMS.filter((item) =>
     item.label.toLowerCase().includes(query.trim().toLowerCase()),
   )
@@ -228,22 +230,75 @@ export function TopNavigation({
       </div>
 
       <div className="shell-top-statuses">
-        <span className={`shell-status-pill${online ? ' is-connected' : ''}`} title="Network status">
+        <span className={`shell-status-pill${online ? ' is-connected' : ''}`} title={online ? 'Network online' : 'Network offline'}>
           <AppIcon name="activity" size={14} />
           {online ? 'Live' : 'Offline'}
         </span>
-        <span className="shell-status-pill" title={`POS terminal ${terminalId}`}>
-          <AppIcon name="pos" size={14} />
-          {terminalId}
-        </span>
-        <span className="shell-status-pill is-connected" title="Demo KDS status">
-          <AppIcon name="wifi" size={14} />
-          KDS
-        </span>
-        <span className="shell-status-pill is-connected" title="Demo printer status">
-          <AppIcon name="printer" size={14} />
-          Printer
-        </span>
+
+        <div className="shell-status-wrap">
+          <button
+            type="button"
+            className="shell-status-pill shell-status-button is-connected"
+            title={`Terminal ${terminalId}`}
+            onClick={() => toggle('terminal')}
+            aria-expanded={openPanel === 'terminal'}
+          >
+            <AppIcon name="pos" size={14} />
+            {terminalId}
+          </button>
+          {openPanel === 'terminal' ? (
+            <div className="shell-dropdown shell-status-dropdown">
+              <span className="shell-dropdown-title">Terminal</span>
+              <div className="shell-status-detail"><strong>ID</strong><span>{terminalId}</span></div>
+              <div className="shell-status-detail"><strong>Branch</strong><span>{branch}</span></div>
+              <div className="shell-status-detail"><strong>User</strong><span>{userName}</span></div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="shell-status-wrap">
+          <button
+            type="button"
+            className={`shell-status-pill shell-status-button${kds.state === 'connected' ? ' is-connected' : kds.state === 'disconnected' ? ' is-disconnected' : ''}`}
+            title={`KDS: ${kds.label}`}
+            onClick={() => toggle('kds')}
+            aria-expanded={openPanel === 'kds'}
+          >
+            <AppIcon name="wifi" size={14} />
+            KDS
+          </button>
+          {openPanel === 'kds' ? (
+            <div className="shell-dropdown shell-status-dropdown">
+              <span className="shell-dropdown-title">KDS Status</span>
+              <div className="shell-status-detail"><strong>State</strong><span>{kds.label}</span></div>
+              <div className="shell-status-detail"><strong>Detail</strong><span>{kds.detail}</span></div>
+              {kds.lastCheckedAt ? <div className="shell-status-detail"><strong>Checked</strong><span>{kds.lastCheckedAt}</span></div> : null}
+              <button type="button" className="shell-status-action" onClick={() => void checkKds()}>Retry check</button>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="shell-status-wrap">
+          <button
+            type="button"
+            className={`shell-status-pill shell-status-button${printer.state === 'connected' ? ' is-connected' : printer.state === 'disconnected' ? ' is-disconnected' : ''}`}
+            title={`Printer: ${printer.label}`}
+            onClick={() => toggle('printer')}
+            aria-expanded={openPanel === 'printer'}
+          >
+            <AppIcon name="printer" size={14} />
+            Printer
+          </button>
+          {openPanel === 'printer' ? (
+            <div className="shell-dropdown shell-status-dropdown">
+              <span className="shell-dropdown-title">Printer Status</span>
+              <div className="shell-status-detail"><strong>State</strong><span>{printer.label}</span></div>
+              <div className="shell-status-detail"><strong>Detail</strong><span>{printer.detail}</span></div>
+              {printer.lastCheckedAt ? <div className="shell-status-detail"><strong>Checked</strong><span>{printer.lastCheckedAt}</span></div> : null}
+              <button type="button" className="shell-status-action" onClick={() => void checkPrinter()}>Refresh</button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div className="shell-top-actions">

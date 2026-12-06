@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-
-import { AppIcon } from '../../components/common/AppIcon'
 import { useAuth } from '../../hooks/useAuth'
 import { useFeatureFlags } from '../../hooks/useFeatureFlags'
+import { CustomersPage } from '../customers/CustomersPage'
 import { DashboardPage } from '../dashboard/DashboardPage'
+import { InventoryPage } from '../inventory/InventoryPage'
 import { OrdersPage } from '../orders/OrdersPage'
 import { POSPage } from '../pos/POSPage'
 import { ProductsPage } from '../products/ProductsPage'
+import { ReportsPage } from '../reports/ReportsPage'
+import { SettingsPage } from '../settings/SettingsPage'
 import { TablesPage } from '../tables/TablesPage'
 import { AppSidebar } from './components/AppSidebar'
 import { ComingSoonPage } from './components/ComingSoonPage'
@@ -57,7 +59,8 @@ export function AppShell() {
   const routerNavigate = useNavigate()
 
   const locationKey = `${location.pathname}${location.search}`
-  const [sidebarExpanded, setSidebarExpanded] = useState(readSidebarPreference)
+  const [preferredSidebarExpanded, setPreferredSidebarExpanded] = useState(readSidebarPreference)
+  const [sidebarExpanded, setSidebarExpanded] = useState(false)
   const [mobileNav, setMobileNav] = useState(() => ({ key: locationKey, open: false }))
   const [signInOpen, setSignInOpen] = useState(false)
   const [authBusy, setAuthBusy] = useState(false)
@@ -84,10 +87,22 @@ export function AppShell() {
     }))
   }, [locationKey])
 
+  const toggleSidebar = useCallback(() => {
+    setSidebarExpanded((expanded) => {
+      const next = !expanded
+      setPreferredSidebarExpanded(next)
+      return next
+    })
+  }, [])
+
   const route = useMemo(
     () => resolveRoute(location.pathname, location.search),
     [location.pathname, location.search],
   )
+
+  useEffect(() => {
+    setSidebarExpanded(false)
+  }, [locationKey])
 
   const navigate = useCallback(
     (view: AppView, module?: string) => {
@@ -98,22 +113,38 @@ export function AppShell() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarExpanded))
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(preferredSidebarExpanded))
     } catch {
       // Storage may be unavailable in restricted desktop contexts.
     }
-  }, [sidebarExpanded])
+  }, [preferredSidebarExpanded])
 
   const dashboardAllowed = effectiveIsEnabled('dashboard') && permissions.includes('dashboard.view')
   const ordersAllowed = effectiveIsEnabled('orders') && permissions.includes('orders.view')
   const tablesAllowed = effectiveIsEnabled('tables') && permissions.includes('tables.view')
   const productsAllowed = effectiveIsEnabled('menu_management') && permissions.includes('menu.view')
+  const customersAllowed = effectiveIsEnabled('customers') && permissions.includes('customers.view')
+  const inventoryAllowed = effectiveIsEnabled('inventory') && permissions.includes('inventory.view')
+  const reportsAllowed = effectiveIsEnabled('reports_analytics') && permissions.includes('reports.view')
+  const settingsAllowed = effectiveIsEnabled('settings') && permissions.includes('settings.view')
 
   const restrictedDashboard = route.view === 'dashboard' && !dashboardAllowed
   const restrictedOrders = route.view === 'orders' && !ordersAllowed
   const restrictedTables = route.view === 'tables' && !tablesAllowed
   const restrictedProducts = route.view === 'products' && !productsAllowed
-  const restricted = restrictedDashboard || restrictedOrders || restrictedTables || restrictedProducts
+  const restrictedCustomers = route.view === 'customers' && !customersAllowed
+  const restrictedInventory = route.view === 'inventory' && !inventoryAllowed
+  const restrictedReports = route.view === 'reports' && !reportsAllowed
+  const restrictedSettings = route.view === 'settings' && !settingsAllowed
+  const restricted =
+    restrictedDashboard ||
+    restrictedOrders ||
+    restrictedTables ||
+    restrictedProducts ||
+    restrictedCustomers ||
+    restrictedInventory ||
+    restrictedReports ||
+    restrictedSettings
   const resolvedView: AppView = restricted ? 'coming-soon' : route.view
   const restrictedModule = restrictedDashboard
     ? 'Dashboard'
@@ -123,7 +154,15 @@ export function AppShell() {
         ? 'Tables & Floor Plan'
         : restrictedProducts
           ? 'Menu Management'
-          : null
+          : restrictedCustomers
+            ? 'Customers'
+            : restrictedInventory
+              ? 'Inventory / Stock'
+              : restrictedReports
+                ? 'Reports & Analytics'
+                : restrictedSettings
+                  ? 'Settings'
+                  : null
   const resolvedModule = restrictedModule ?? route.module ?? 'Selected Module'
 
   const handleLogin = useCallback(
@@ -170,7 +209,7 @@ export function AppShell() {
     comingSoonPage
   )
 
-  const posPage = <POSPage />
+  const posPage = <POSPage token={token} settings={settings} />
 
   const ordersPage = ordersAllowed ? (
     <OrdersPage focusOrderId={route.orderId ?? null} onNavigate={navigate} />
@@ -193,10 +232,28 @@ export function AppShell() {
     comingSoonPage
   )
 
-  const productsPage = productsAllowed ? (
-    <ProductsPage
-      onNavigate={(view) => navigate(view as AppView)}
-    />
+  const productsPage = productsAllowed ? <ProductsPage /> : comingSoonPage
+
+  const customersPage = customersAllowed ? (
+    <CustomersPage token={token} identity={identity} onNavigate={navigate} />
+  ) : (
+    comingSoonPage
+  )
+
+  const inventoryPage = inventoryAllowed ? (
+    <InventoryPage token={token} identity={identity} />
+  ) : (
+    comingSoonPage
+  )
+
+  const reportsPage = reportsAllowed ? (
+    <ReportsPage token={token} identity={identity} />
+  ) : (
+    comingSoonPage
+  )
+
+  const settingsPage = settingsAllowed ? (
+    <SettingsPage token={token} identity={identity} />
   ) : (
     comingSoonPage
   )
@@ -217,26 +274,14 @@ export function AppShell() {
         currentPath={location.pathname}
         expanded={sidebarExpanded}
         mobileOpen={mobileNavOpen}
-        onToggleExpanded={() => setSidebarExpanded((expanded) => !expanded)}
+        onToggleExpanded={toggleSidebar}
         onCloseMobile={closeMobileNav}
       />
-
-      {resolvedView === 'pos' ? (
-        <button
-          type="button"
-          className="shell-pos-logout"
-          onClick={() => void logout()}
-          title="Logout"
-          aria-label="Logout"
-        >
-          <AppIcon name="logout" size={18} />
-        </button>
-      ) : null}
 
       <div className="shell-main">
         <TopNavigation
           collapsed={!sidebarExpanded}
-          onToggleSidebar={() => setSidebarExpanded((expanded) => !expanded)}
+          onToggleSidebar={toggleSidebar}
           mobileNavOpen={mobileNavOpen}
           onToggleMobileNav={toggleMobileNav}
           identity={identity}
@@ -248,7 +293,7 @@ export function AppShell() {
 
         <main
           key={locationKey}
-          className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}${resolvedView === 'products' ? ' is-products' : ''}`}
+          className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}${resolvedView === 'products' ? ' is-products' : ''}${resolvedView === 'customers' ? ' is-customers' : ''}${resolvedView === 'inventory' ? ' is-inventory' : ''}${resolvedView === 'reports' ? ' is-reports' : ''}${resolvedView === 'settings' ? ' is-settings' : ''}`}
         >
           <div className="shell-page-transition">
             <Routes location={location}>
@@ -258,6 +303,10 @@ export function AppShell() {
               <Route path="/orders" element={ordersPage} />
               <Route path="/orders/:orderId" element={ordersPage} />
               <Route path="/products" element={productsPage} />
+              <Route path="/customers" element={customersPage} />
+              <Route path="/inventory" element={inventoryPage} />
+              <Route path="/reports" element={reportsPage} />
+              <Route path="/settings" element={settingsPage} />
               <Route path="/tables" element={tablesPage} />
               <Route path="/tables/reservations" element={tablesPage} />
               <Route path="*" element={<Navigate to="/" replace />} />
