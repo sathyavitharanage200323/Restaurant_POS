@@ -16,7 +16,7 @@
   },
   "homepage": "https://github.com/sathyavitharanage200323/Restaurant_POS#readme",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --bypass-lock",
     "electron:compile": "tsc -p tsconfig.electron.json && node scripts/prepare-electron.cjs",
     "electron:dev": "npm run electron:compile && concurrently -k \"npm:dev\" \"wait-on http://localhost:5173 && electron dist-electron/main/index.js\"",
     "build": "tsc -b && vite build",

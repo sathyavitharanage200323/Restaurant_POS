@@ -1,0 +1,136 @@
+import { recordAudit } from './audit-service'
+import { sqliteAdapter } from './database-adapter'
+import { AppError } from './error-handling'
+import { requirePermission as requireContextPermission, type ActorContext } from './rbac-service'
+
+export function makeBarcode(): string {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const timestamp = String(d.getTime()).slice(-6)
+  const random = String(Math.floor(Math.random() * 9000) + 1000)
+  return 'BILL-' + y + m + day + '-' + timestamp + random
+}
+
+function isBarcodeUnique(barcode: string): boolean {
+  const existing = sqliteAdapter.queryOne('SELECT id FROM bill_barcodes WHERE barcode = ?', [barcode])
+  const existingSale = sqliteAdapter.queryOne('SELECT id FROM pos_sales WHERE barcode = ?', [barcode])
+  return !existing && !existingSale
+}
+
+export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRecord {
+  requireContextPermission(actor, 'pos.access')
+  if (typeof inputRaw !== 'object' || inputRaw === null || Array.isArray(inputRaw)) {
+    throw new AppError('VALIDATION_ERROR', 'Invalid sale payload.')
+  }
+  const input = inputRaw as Record<string, unknown>
+
+  const orderType = asString(input.orderType, 'Order type')
+  const paymentMethod = asString(input.paymentMethod, 'Payment method')
+  if (!['cash', 'lanka-qr', 'card'].includes(paymentMethod)) {
+    throw new AppError('VALIDATION_ERROR', 'Unsupported payment method.')
+  }
+
+  const subtotal = round2(asNumber(input.subtotal, 'Subtotal'))
+  const serviceCharge = round2(asNumber(input.serviceCharge, 'Service charge'))
+  const taxAmount = round2(asNumber(input.taxAmount, 'Tax amount'))
+  const discountAmount = round2(asNumber(input.discountAmount, 'Discount amount'))
+  const total = round2(asNumber(input.total, 'Total'))
+  if (total <= 0) throw new AppError('VALIDATION_ERROR', 'Total must be greater than zero.')
+
+  const tenderedAmount = round2(asNumber(input.tenderedAmount ?? (paymentMethod === 'cash' ? 0 : total), 'Tendered amount'))
+  if (paymentMethod === 'cash' && tenderedAmount < total) {
+    throw new AppError('VALIDATION_ERROR', 'Cash tendered is less than total payable.')
+  }
+  const changeAmount = paymentMethod === 'cash' ? round2(Math.max(0, tenderedAmount - total)) : 0
+  const paymentReference = typeof input.paymentReference === 'string' && input.paymentReference.trim() ? input.paymentReference.trim() : null
+  if (paymentMethod !== 'cash' && !paymentReference) {
+    // allow empty for MVP, but better to capture; keep soft
+  }
+
+  const terminalId = typeof input.terminalId === 'string' && input.terminalId.trim() ? input.terminalId.trim() : null
+  const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim() : null
+
+  if (!Array.isArray(input.lines) || input.lines.length === 0) {
+    throw new AppError('VALIDATION_ERROR', 'Sale must have at least one line.')
+  }
+  const lines = input.lines.map((raw, index) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      throw new AppError('VALIDATION_ERROR', 'Invalid sale line.')
+    }
+    const line = raw as Record<string, unknown>
+    const name = asString(line.name, 'Line name')
+    const unitPrice = round2(asNumber(line.unitPrice, 'Line unit price'))
+    const quantity = Math.trunc(asNumber(line.quantity, 'Line quantity'))
+    if (quantity <= 0) throw new AppError('VALIDATION_ERROR', 'Line quantity must be greater than zero.')
+    const modifiers = Array.isArray(line.modifiers) ? line.modifiers.filter((m): m is string => typeof m === 'string' && m.trim().length > 0) : []
+    const productId = typeof line.productId === 'string' && line.productId.trim() ? line.productId.trim() : null
+    return {
+      productId,
+      name,
+      unitPrice,
+      quantity,
+      modifiers,
+      lineTotal: round2(unitPrice * quantity),
+      sortOrder: index,
+    }
+  })
+
+  // Generate a unique barcode
+  let barcode: string
+  let attempts = 0
+  const maxAttempts = 10
+  do {
+    barcode = makeBarcode()
+    attempts++
+    if (attempts >= maxAttempts) {
+      barcode = 'BILL-' + Date.now().toString(36).toUpperCase().slice(0, 8) + Math.random().toString(36).slice(2, 8).toUpperCase()
+    }
+  } while (!isBarcodeUnique(barcode) && attempts < maxAttempts)
+
+  const receiptNo = makeReceiptNo()
+  const userRow = sqliteAdapter.queryOne('SELECT full_name, username FROM users WHERE id = ?', [actor.userId])
+  const cashierName = userRow?.full_name ?? userRow?.username ?? null
+
+  const sale = sqliteAdapter.transaction(() => {
+    const inserted = sqliteAdapter.execute(
+      'INSERT INTO pos_sales (receipt_no, order_type, payment_method, payment_status, subtotal, service_charge, tax_amount, discount_amount, total, tendered_amount, change_amount, payment_reference, terminal_id, cashier_user_id, cashier_name, note, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [receiptNo, orderType, paymentMethod, 'paid', subtotal, serviceCharge, taxAmount, discountAmount, total, tenderedAmount, changeAmount, paymentReference, terminalId, actor.userId ?? null, cashierName, note, barcode],
+    )
+    const saleId = Number(inserted.lastInsertRowid)
+    sqliteAdapter.execute('INSERT INTO bill_barcodes (sale_id, barcode) VALUES (?, ?)', [saleId, barcode])
+    for (const line of lines) {
+      sqliteAdapter.execute('INSERT INTO pos_sale_lines (sale_id, product_id, name, unit_price, quantity, modifiers_json, line_total, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [saleId, line.productId, line.name, line.unitPrice, line.quantity, JSON.stringify(line.modifiers), line.lineTotal, line.sortOrder])
+    }
+    return saleId
+  })
+
+  recordAudit({
+    userId: actor.userId,
+    action: 'pos.sale.completed',
+    module: 'pos',
+    recordRef: String(sale),
+    after: { receiptNo, total, paymentMethod, barcode },
+  })
+
+  return {
+    id: sale,
+    receiptNo,
+    orderType,
+    paymentMethod,
+    paymentStatus: 'paid',
+    subtotal,
+    serviceCharge,
+    taxAmount,
+    discountAmount,
+    total,
+    tenderedAmount,
+    changeAmount,
+    paymentReference,
+    terminalId,
+    cashierName,
+    createdAt: new Date().toISOString(),
+    lines: lines.map((l) => ({ name: l.name, unitPrice: l.unitPrice, quantity: l.quantity, modifiers: l.modifiers, lineTotal: l.lineTotal })),
+  }
+}
