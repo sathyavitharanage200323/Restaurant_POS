@@ -21,15 +21,14 @@ INSERT OR IGNORE INTO permissions (key, description) VALUES
   ('settings.manage', 'Change system settings'),
   ('audit.view', 'View audit logs'),
   ('backup.create', 'Create database backups'),
-  ('backup.restore', 'Restore database backups'),
-  ('db.test', 'Run database foundation tests');
+  ('backup.restore', 'Restore database backups');
 
 INSERT OR IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r
 JOIN permissions p ON p.key IN (
   'app.access', 'users.view', 'users.manage', 'roles.manage', 'features.manage',
   'settings.view', 'settings.manage', 'audit.view', 'backup.create',
-  'backup.restore', 'db.test'
+  'backup.restore'
 )
 WHERE r.key IN ('owner', 'system_admin');
 

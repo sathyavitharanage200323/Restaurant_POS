@@ -1,7 +1,6 @@
 import { app, ipcMain } from 'electron'
 import path from 'node:path'
 
-import { getDatabase, insertTestRow, listTestRows, databaseStatus } from '../database/index'
 import {
   createUser,
   listUsers,
@@ -35,8 +34,6 @@ function backupDirectory(): string {
 }
 
 export function registerIpcHandlers(): void {
-  ipcMain.handle('app:get-version', () => app.getVersion())
-
   ipcMain.handle('auth:hashPolicy', () => handleIpc(() => ({ algorithm: 'scrypt', keyLength: 64 })))
 
   ipcMain.handle('auth:setupOwner', (_event, input: unknown) =>
@@ -213,30 +210,6 @@ export function registerIpcHandlers(): void {
         throw new Error('Invalid backup path.')
       }
       return restoreBackup(filePath, backupDirectory(), actor)
-    }),
-  )
-
-  ipcMain.handle('db:test:insert', (_event, token: unknown, message: unknown) =>
-    handleIpc(() => {
-      requirePermission(token, 'db.test')
-      if (typeof message !== 'string' || message.trim().length === 0) {
-        throw new Error('Message must be a non-empty string.')
-      }
-      return insertTestRow(message.trim(), getDatabase())
-    }),
-  )
-
-  ipcMain.handle('db:test:list', (_event, token: unknown) =>
-    handleIpc(() => {
-      requirePermission(token, 'db.test')
-      return listTestRows(getDatabase())
-    }),
-  )
-
-  ipcMain.handle('db:test:status', (_event, token: unknown) =>
-    handleIpc(() => {
-      requirePermission(token, 'db.test')
-      return databaseStatus(getDatabase())
     }),
   )
 

@@ -2,6 +2,12 @@
 
 Mandatory for all work in this repository.
 
+## Builds: from `main` only
+
+- Run builds (`npm run build`, `npm run electron:build`) from `main`, after `git switch main && git pull --ff-only`. Never ship or hand over a build made from another branch.
+- On a feature branch, check types with `npx tsc -b` and `npm run electron:compile` instead.
+- `main` must always build: after merging, run both builds and the tests there.
+
 ## Lint: zero errors, zero warnings
 
 - Before calling any task done, run `npm run lint -- --deny-warnings`. It must exit 0.

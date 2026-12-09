@@ -85,7 +85,6 @@ export interface PosSaleRecord {
 }
 
 export interface ElectronApi {
-  getAppVersion(): Promise<string>
   auth: {
     hashPolicy(): Promise<IpcResult<{ algorithm: string; keyLength: number }>>
     setupOwner(input: {
@@ -136,11 +135,6 @@ export interface ElectronApi {
     create(token: string): Promise<IpcResult<BackupInfo>>
     list(token: string): Promise<IpcResult<BackupInfo[]>>
     restore(token: string, filePath: string): Promise<IpcResult<{ message: string; restoredAt: string }>>
-  }
-  dbTest: {
-    insert(token: string, message: string): Promise<IpcResult<{ id: number; message: string; created_at: string }>>
-    list(token: string): Promise<IpcResult<Array<{ id: number; message: string; created_at: string }>>>
-    status(token: string): Promise<IpcResult<{ migrations: number; rows: number }>>
   }
   tables: {
     list(token: string): Promise<IpcResult<TablesSnapshot>>
