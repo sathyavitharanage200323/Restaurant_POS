@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { AppIcon } from '../../../components/common/AppIcon'
 import { ThemeToggle } from '../../../components/common/ThemeToggle'
 import type { AuthIdentity } from '../../../types/electron-api'
 import { settingString } from '../hooks/useAppSettings'
-import { useDeviceStatus } from '../hooks/useDeviceStatus'
+import type { DeviceStatuses } from '../hooks/useDeviceStatus'
 import { SEARCH_ITEMS } from '../navigation'
 
 interface TopNavigationProps {
@@ -15,6 +15,7 @@ interface TopNavigationProps {
   onToggleMobileNav: () => void
   identity: AuthIdentity | null
   settings: Record<string, unknown>
+  devices: DeviceStatuses
   multiBranchEnabled: boolean
   onLogout: () => void
   onSignIn: () => void
@@ -29,6 +30,17 @@ const NOTIFICATIONS = [
   { title: 'New order LS-1042', detail: 'Dine-In · Rs. 4,680.00', time: '6m ago' },
   { title: 'KDS gateway connected', detail: 'All kitchen terminals responding', time: '18m ago' },
 ]
+
+function subscribeToNetwork(onChange: () => void): () => void {
+  window.addEventListener('online', onChange)
+  window.addEventListener('offline', onChange)
+  return () => {
+    window.removeEventListener('online', onChange)
+    window.removeEventListener('offline', onChange)
+  }
+}
+
+const isOnline = () => navigator.onLine
 
 function roleLabel(identity: AuthIdentity | null): string {
   if (!identity) return 'Demo session'
@@ -53,6 +65,7 @@ export function TopNavigation({
   onToggleMobileNav,
   identity,
   settings,
+  devices,
   multiBranchEnabled,
   onLogout,
   onSignIn,
@@ -62,7 +75,7 @@ export function TopNavigation({
   const [branchOverride, setBranchOverride] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [notificationsRead, setNotificationsRead] = useState(false)
-  const [online, setOnline] = useState(() => navigator.onLine)
+  const online = useSyncExternalStore(subscribeToNetwork, isOnline)
   const rootRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
@@ -70,21 +83,10 @@ export function TopNavigation({
   const branch = branchOverride ?? settingString(settings, 'branch.name', 'Main Branch')
   const terminalId = settingString(settings, 'terminal.id', 'TERM-01')
   const userName = identity?.fullName ?? 'Demo User'
-  const { kds, printer, checkKds, checkPrinter } = useDeviceStatus(settings)
+  const { kds, printer, checkKds, checkPrinter } = devices
   const matchedSuggestions = SEARCH_ITEMS.filter((item) =>
     item.label.toLowerCase().includes(query.trim().toLowerCase()),
   )
-
-  useEffect(() => {
-    const goOnline = () => setOnline(true)
-    const goOffline = () => setOnline(false)
-    window.addEventListener('online', goOnline)
-    window.addEventListener('offline', goOffline)
-    return () => {
-      window.removeEventListener('online', goOnline)
-      window.removeEventListener('offline', goOffline)
-    }
-  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

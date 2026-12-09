@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { CATEGORIES, FILTER_CHIPS } from '../pos/data/sampleData'
+import { filterProducts } from '../pos/filterProducts'
 import { usePosUi } from '../pos/hooks/usePosUi'
 import { useProductCatalog } from '../pos/hooks/useProductCatalog'
 import { FilterRail } from '../pos/components/FilterRail'
@@ -21,30 +22,10 @@ export function ProductsPage() {
   const [showScrollDown, setShowScrollDown] = useState(false)
   const [isScrollable, setIsScrollable] = useState(false)
 
-  const filteredProducts = useMemo(() => {
-    const query = ui.search.trim().toLowerCase()
-    const chipTag = ui.activeChip
-      ? FILTER_CHIPS.find((chip) => chip.key === ui.activeChip)?.tag
-      : undefined
-
-    return products.filter((product) => {
-      const matchesCategory =
-        ui.category === 'all' || product.categories.includes(ui.category)
-      const matchesChip = !chipTag || product.tags.includes(chipTag)
-      const searchableText = [
-        product.code,
-        product.name,
-        product.description,
-        ...product.tags,
-        ...product.categories,
-      ]
-        .join(' ')
-        .toLowerCase()
-      const matchesSearch = !query || searchableText.includes(query)
-
-      return matchesCategory && matchesChip && matchesSearch
-    })
-  }, [products, ui.activeChip, ui.category, ui.search])
+  const filteredProducts = useMemo(
+    () => filterProducts(products, { search: ui.search, category: ui.category, activeChip: ui.activeChip }),
+    [products, ui.activeChip, ui.category, ui.search],
+  )
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

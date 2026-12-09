@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { getElectronApi, unwrap } from '../../../services/ipc'
 
@@ -32,7 +32,12 @@ export function useAppSettings(token: string | null) {
     }
   }, [token])
 
-  return { settings }
+  const applySettings = useCallback(
+    (next: SettingsMap) => setSettings({ ...DEFAULT_SETTINGS, ...next }),
+    [],
+  )
+
+  return { settings, applySettings }
 }
 
 export function settingString(

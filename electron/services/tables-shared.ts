@@ -3,7 +3,7 @@ import { requirePermission, type AuthIdentity } from './auth-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import { assertFeatureWritable } from './feature-service'
-import { getRolesForUser, type ActorContext } from './rbac-service'
+import { type ActorContext } from './rbac-service'
 import type {
   BillSplitRecord,
   CustomerRecord,
@@ -59,6 +59,8 @@ interface CustomerRow {
   phone: string | null
   email: string | null
   notes: string | null
+  order_count: number
+  last_order_at: string | null
 }
 
 interface ReservationRow {
@@ -361,6 +363,8 @@ function toCustomer(row: CustomerRow): CustomerRecord {
     phone: row.phone,
     email: row.email,
     notes: row.notes,
+    orderCount: row.order_count,
+    lastOrderAt: row.last_order_at,
   }
 }
 
@@ -488,6 +492,59 @@ export function deriveServiceStatus(
   return 'occupied'
 }
 
+interface RankedOrderRow {
+  id: number
+  status: OrderRow['status']
+  table_id: number | null
+  customer_id: number | null
+  by_table: number
+  by_customer: number
+}
+
+// How much finished history a snapshot carries. These match what the screens display.
+const RECENT_ORDERS = 6
+const RECENT_ACTIVITIES = 30
+
+const ORDER_SELECT = `SELECT o.*, t.number AS table_name, c.name AS customer_name
+  FROM table_orders o
+  LEFT JOIN dining_tables t ON t.id = o.table_id
+  LEFT JOIN customers c ON c.id = o.customer_id`
+
+/** Orders matching `where`, newest first, with their lines (two queries, not one per order). */
+function readOrders(where: string, params: unknown[]): TableOrderRecord[] {
+  const rows = sqliteAdapter.query<OrderRow>(
+    `${ORDER_SELECT} WHERE ${where} ORDER BY o.created_at DESC, o.id DESC`,
+    params,
+  )
+  const lines = sqliteAdapter
+    .query<OrderLineRow>(
+      `SELECT * FROM order_lines WHERE order_id IN (SELECT value FROM json_each(?))
+        ORDER BY order_id, sort_order, id`,
+      [JSON.stringify(rows.map((row) => row.id))],
+    )
+    .map(toOrderLine)
+  const linesByOrder = new Map<number, OrderLineRecord[]>()
+  for (const line of lines) {
+    const current = linesByOrder.get(line.orderId) ?? []
+    current.push(line)
+    linesByOrder.set(line.orderId, current)
+  }
+  return rows.map((row) => toOrder(row, linesByOrder.get(row.id) ?? []))
+}
+
+export function readOrder(orderId: number): TableOrderRecord | undefined {
+  return readOrders('o.id = ?', [orderId])[0]
+}
+
+export function readSplits(ids: number[]): BillSplitRecord[] {
+  return sqliteAdapter
+    .query<SplitRow>(
+      'SELECT * FROM bill_splits WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id',
+      [JSON.stringify(ids)],
+    )
+    .map(toSplit)
+}
+
 export function readSnapshot(): TablesSnapshot {
   const zones = sqliteAdapter.query<ZoneRow>('SELECT * FROM zones ORDER BY sort_order, id').map(toZone)
   const tables = sqliteAdapter
@@ -499,7 +556,13 @@ export function readSnapshot(): TablesSnapshot {
     )
     .map(toTable)
   const customers = sqliteAdapter
-    .query<CustomerRow>('SELECT id, name, phone, email, notes FROM customers ORDER BY name')
+    .query<CustomerRow>(
+      `SELECT c.id, c.name, c.phone, c.email, c.notes,
+              COUNT(o.id) AS order_count,
+              MAX(COALESCE(o.completed_at, o.created_at)) AS last_order_at
+         FROM customers c LEFT JOIN table_orders o ON o.customer_id = c.id
+        GROUP BY c.id ORDER BY c.name`,
+    )
     .map(toCustomer)
   const reservations = sqliteAdapter
     .query<ReservationRow>(
@@ -510,32 +573,39 @@ export function readSnapshot(): TablesSnapshot {
         ORDER BY r.reservation_at DESC, r.id DESC`,
     )
     .map(toReservation)
-  const lineRows = sqliteAdapter
-    .query<OrderLineRow>('SELECT * FROM order_lines ORDER BY order_id, sort_order, id')
-    .map(toOrderLine)
-  const linesByOrder = new Map<number, OrderLineRecord[]>()
-  for (const line of lineRows) {
-    const current = linesByOrder.get(line.orderId) ?? []
-    current.push(line)
-    linesByOrder.set(line.orderId, current)
-  }
-  const orders = sqliteAdapter
-    .query<OrderRow>(
-      `SELECT o.*, t.number AS table_name, c.name AS customer_name
-         FROM table_orders o
-         LEFT JOIN dining_tables t ON t.id = o.table_id
-         LEFT JOIN customers c ON c.id = o.customer_id
-        ORDER BY o.created_at DESC, o.id DESC`,
+  // Every open order, plus the latest few finished ones for each table and each customer.
+  const chosen = sqliteAdapter
+    .query<RankedOrderRow>(
+      `SELECT id, status, table_id, customer_id,
+              ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY created_at DESC, id DESC) AS by_table,
+              ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS by_customer
+         FROM table_orders`,
     )
-    .map((row) => toOrder(row, linesByOrder.get(row.id) ?? []))
+    .filter(
+      (row) =>
+        isActiveOrderStatus(row.status) ||
+        (row.table_id !== null && row.by_table <= RECENT_ORDERS) ||
+        (row.customer_id !== null && row.by_customer <= RECENT_ORDERS),
+    )
+    .map((row) => row.id)
+  const orders = readOrders('o.id IN (SELECT value FROM json_each(?))', [JSON.stringify(chosen)])
   const activities = sqliteAdapter
     .query<ActivityRow>(
       `SELECT a.*, t.number AS table_name
-         FROM table_activity a JOIN dining_tables t ON t.id = a.table_id
+         FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY created_at DESC, id DESC) AS position
+                 FROM table_activity) a
+         JOIN dining_tables t ON t.id = a.table_id
+        WHERE a.position <= ?
         ORDER BY a.created_at DESC, a.id DESC`,
+      [RECENT_ACTIVITIES],
     )
     .map(toActivity)
-  const splits = sqliteAdapter.query<SplitRow>('SELECT * FROM bill_splits ORDER BY id DESC').map(toSplit)
+  const splits = sqliteAdapter
+    .query<SplitRow>(
+      'SELECT * FROM bill_splits WHERE order_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC',
+      [JSON.stringify(chosen)],
+    )
+    .map(toSplit)
   const mergeRows = sqliteAdapter.query<MergeRow>('SELECT * FROM table_merges ORDER BY id DESC')
   const mergeMemberRows = sqliteAdapter.query<{ merge_id: number; table_id: number }>(
     'SELECT merge_id, table_id FROM table_merge_members ORDER BY id',
@@ -547,11 +617,19 @@ export function readSnapshot(): TablesSnapshot {
     membersByMerge.set(member.merge_id, current)
   }
   const merges = mergeRows.map((row) => toMerge(row, membersByMerge.get(row.id) ?? []))
+  const rolesByUser = new Map<number, string[]>()
+  for (const { user_id, key } of sqliteAdapter.query<{ user_id: number; key: string }>(
+    `SELECT ur.user_id, r.key FROM user_roles ur JOIN roles r ON r.id = ur.role_id ORDER BY r.id`,
+  )) {
+    const current = rolesByUser.get(user_id) ?? []
+    current.push(key)
+    rolesByUser.set(user_id, current)
+  }
   const staff = sqliteAdapter
     .query<StaffRow>(
       `SELECT id, username, full_name FROM users WHERE is_active = 1 ORDER BY full_name, id`,
     )
-    .map((row) => toStaff(row, getRolesForUser(row.id)))
+    .map((row) => toStaff(row, rolesByUser.get(row.id) ?? []))
   const waiterSections = sqliteAdapter
     .query<WaiterSectionRow>(
       `SELECT ws.zone_id, z.name AS zone_name, ws.user_id, u.full_name AS user_name

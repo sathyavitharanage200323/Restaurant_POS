@@ -1,21 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useFeatureFlags } from '../../hooks/useFeatureFlags'
-import { CustomersPage } from '../customers/CustomersPage'
 import { DashboardPage } from '../dashboard/DashboardPage'
-import { InventoryPage } from '../inventory/InventoryPage'
-import { OrdersPage } from '../orders/OrdersPage'
 import { POSPage } from '../pos/POSPage'
-import { ProductsPage } from '../products/ProductsPage'
-import { ReportsPage } from '../reports/ReportsPage'
-import { SettingsPage } from '../settings/SettingsPage'
-import { TablesPage } from '../tables/TablesPage'
 import { AppSidebar } from './components/AppSidebar'
 import { ComingSoonPage } from './components/ComingSoonPage'
 import { SignInDialog } from './components/SignInDialog'
 import { TopNavigation } from './components/TopNavigation'
 import { useAppSettings } from './hooks/useAppSettings'
+import { useDeviceStatus } from './hooks/useDeviceStatus'
 import {
   getVisibleNavigation,
   pathForView,
@@ -23,6 +17,27 @@ import {
   type AppView,
 } from './navigation'
 import './shell.css'
+
+// The start screen and the till load up front; other screens load when first opened.
+const CustomersPage = lazy(() => import('../customers/CustomersPage').then((m) => ({ default: m.CustomersPage })))
+const InventoryPage = lazy(() => import('../inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })))
+const OrdersPage = lazy(() => import('../orders/OrdersPage').then((m) => ({ default: m.OrdersPage })))
+const ProductsPage = lazy(() => import('../products/ProductsPage').then((m) => ({ default: m.ProductsPage })))
+const ReportsPage = lazy(() => import('../reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const TablesPage = lazy(() => import('../tables/TablesPage').then((m) => ({ default: m.TablesPage })))
+
+/** Screens that need a feature flag and a permission. */
+const GATES: Partial<Record<AppView, { feature: string; permission: string; label: string }>> = {
+  dashboard: { feature: 'dashboard', permission: 'dashboard.view', label: 'Dashboard' },
+  orders: { feature: 'orders', permission: 'orders.view', label: 'Orders' },
+  tables: { feature: 'tables', permission: 'tables.view', label: 'Tables & Floor Plan' },
+  products: { feature: 'menu_management', permission: 'menu.view', label: 'Menu Management' },
+  customers: { feature: 'customers', permission: 'customers.view', label: 'Customers' },
+  inventory: { feature: 'inventory', permission: 'inventory.view', label: 'Inventory / Stock' },
+  reports: { feature: 'reports_analytics', permission: 'reports.view', label: 'Reports & Analytics' },
+  settings: { feature: 'settings', permission: 'settings.view', label: 'Settings' },
+}
 
 /** Preview permissions used only when there is no authenticated session. */
 const DEMO_PERMISSIONS = [
@@ -41,29 +56,18 @@ const DEMO_PERMISSIONS = [
   'settings.view',
 ]
 
-const SIDEBAR_STORAGE_KEY = 'lankaserve.sidebar.expanded'
-
-function readSidebarPreference(): boolean {
-  try {
-    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
 export function AppShell() {
   const { token, identity, error: authError, login, setupOwner, logout } = useAuth()
   const { isEnabled } = useFeatureFlags(token)
-  const { settings } = useAppSettings(token)
+  const { settings, applySettings } = useAppSettings(token)
+  const devices = useDeviceStatus(settings)
   const location = useLocation()
   const routerNavigate = useNavigate()
 
   const locationKey = `${location.pathname}${location.search}`
-  const [preferredSidebarExpanded, setPreferredSidebarExpanded] = useState(readSidebarPreference)
   const [sidebarExpanded, setSidebarExpanded] = useState(false)
   const [mobileNav, setMobileNav] = useState(() => ({ key: locationKey, open: false }))
   const [signInOpen, setSignInOpen] = useState(false)
-  const [authBusy, setAuthBusy] = useState(false)
 
   const demoMode = token === null || identity === null
   const effectiveIsEnabled = useCallback(
@@ -88,11 +92,7 @@ export function AppShell() {
   }, [locationKey])
 
   const toggleSidebar = useCallback(() => {
-    setSidebarExpanded((expanded) => {
-      const next = !expanded
-      setPreferredSidebarExpanded(next)
-      return next
-    })
+    setSidebarExpanded((expanded) => !expanded)
   }, [])
 
   const route = useMemo(
@@ -114,83 +114,13 @@ export function AppShell() {
     [routerNavigate],
   )
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(preferredSidebarExpanded))
-    } catch {
-      // Storage may be unavailable in restricted desktop contexts.
-    }
-  }, [preferredSidebarExpanded])
-
-  const dashboardAllowed = effectiveIsEnabled('dashboard') && permissions.includes('dashboard.view')
-  const ordersAllowed = effectiveIsEnabled('orders') && permissions.includes('orders.view')
-  const tablesAllowed = effectiveIsEnabled('tables') && permissions.includes('tables.view')
-  const productsAllowed = effectiveIsEnabled('menu_management') && permissions.includes('menu.view')
-  const customersAllowed = effectiveIsEnabled('customers') && permissions.includes('customers.view')
-  const inventoryAllowed = effectiveIsEnabled('inventory') && permissions.includes('inventory.view')
-  const reportsAllowed = effectiveIsEnabled('reports_analytics') && permissions.includes('reports.view')
-  const settingsAllowed = effectiveIsEnabled('settings') && permissions.includes('settings.view')
-
-  const restrictedDashboard = route.view === 'dashboard' && !dashboardAllowed
-  const restrictedOrders = route.view === 'orders' && !ordersAllowed
-  const restrictedTables = route.view === 'tables' && !tablesAllowed
-  const restrictedProducts = route.view === 'products' && !productsAllowed
-  const restrictedCustomers = route.view === 'customers' && !customersAllowed
-  const restrictedInventory = route.view === 'inventory' && !inventoryAllowed
-  const restrictedReports = route.view === 'reports' && !reportsAllowed
-  const restrictedSettings = route.view === 'settings' && !settingsAllowed
-  const restricted =
-    restrictedDashboard ||
-    restrictedOrders ||
-    restrictedTables ||
-    restrictedProducts ||
-    restrictedCustomers ||
-    restrictedInventory ||
-    restrictedReports ||
-    restrictedSettings
+  const isAllowed = (view: AppView) => {
+    const gate = GATES[view]
+    return !gate || (effectiveIsEnabled(gate.feature) && permissions.includes(gate.permission))
+  }
+  const restricted = !isAllowed(route.view)
   const resolvedView: AppView = restricted ? 'coming-soon' : route.view
-  const restrictedModule = restrictedDashboard
-    ? 'Dashboard'
-    : restrictedOrders
-      ? 'Orders'
-      : restrictedTables
-        ? 'Tables & Floor Plan'
-        : restrictedProducts
-          ? 'Menu Management'
-          : restrictedCustomers
-            ? 'Customers'
-            : restrictedInventory
-              ? 'Inventory / Stock'
-              : restrictedReports
-                ? 'Reports & Analytics'
-                : restrictedSettings
-                  ? 'Settings'
-                  : null
-  const resolvedModule = restrictedModule ?? route.module ?? 'Selected Module'
-
-  const handleLogin = useCallback(
-    async (username: string, password: string) => {
-      setAuthBusy(true)
-      try {
-        await login(username, password)
-      } finally {
-        setAuthBusy(false)
-      }
-    },
-    [login],
-  )
-
-  const handleSetup = useCallback(
-    async (input: { username: string; fullName: string; password: string }) => {
-      setAuthBusy(true)
-      try {
-        await setupOwner(input)
-      } finally {
-        setAuthBusy(false)
-      }
-    },
-    [setupOwner],
-  )
+  const resolvedModule = (restricted ? GATES[route.view]?.label : route.module) ?? 'Selected Module'
 
   const comingSoonPage = (
     <ComingSoonPage
@@ -200,27 +130,22 @@ export function AppShell() {
     />
   )
 
-  const dashboardPage = dashboardAllowed ? (
+  const gated = (view: AppView, page: ReactNode) => (isAllowed(view) ? page : comingSoonPage)
+
+  const dashboardPage = gated(
+    'dashboard',
     <DashboardPage
       identity={identity}
       settings={settings}
       isEnabled={effectiveIsEnabled}
       permissions={permissions}
       onNavigate={navigate}
-    />
-  ) : (
-    comingSoonPage
+    />,
   )
-
-  const posPage = <POSPage token={token} settings={settings} />
-
-  const ordersPage = ordersAllowed ? (
-    <OrdersPage focusOrderId={route.orderId ?? null} onNavigate={navigate} />
-  ) : (
-    comingSoonPage
-  )
-
-  const tablesPage = tablesAllowed ? (
+  const posPage = <POSPage token={token} settings={settings} devices={devices} />
+  const ordersPage = gated('orders', <OrdersPage focusOrderId={route.orderId ?? null} onNavigate={navigate} />)
+  const tablesPage = gated(
+    'tables',
     <TablesPage
       token={token}
       identity={identity}
@@ -230,36 +155,13 @@ export function AppShell() {
       focusReservations={route.focusReservations}
       timersEnabled={effectiveIsEnabled('table_timers')}
       minChargeEnabled={effectiveIsEnabled('table_min_charge')}
-    />
-  ) : (
-    comingSoonPage
+    />,
   )
-
-  const productsPage = productsAllowed ? <ProductsPage /> : comingSoonPage
-
-  const customersPage = customersAllowed ? (
-    <CustomersPage token={token} identity={identity} onNavigate={navigate} />
-  ) : (
-    comingSoonPage
-  )
-
-  const inventoryPage = inventoryAllowed ? (
-    <InventoryPage token={token} identity={identity} />
-  ) : (
-    comingSoonPage
-  )
-
-  const reportsPage = reportsAllowed ? (
-    <ReportsPage token={token} identity={identity} />
-  ) : (
-    comingSoonPage
-  )
-
-  const settingsPage = settingsAllowed ? (
-    <SettingsPage token={token} identity={identity} />
-  ) : (
-    comingSoonPage
-  )
+  const productsPage = gated('products', <ProductsPage />)
+  const customersPage = gated('customers', <CustomersPage token={token} identity={identity} onNavigate={navigate} />)
+  const inventoryPage = gated('inventory', <InventoryPage token={token} identity={identity} />)
+  const reportsPage = gated('reports', <ReportsPage token={token} identity={identity} />)
+  const settingsPage = gated('settings', <SettingsPage token={token} identity={identity} onSaved={applySettings} />)
 
   return (
     <div className={`shell-app${resolvedView === 'pos' ? ' has-pos-view' : ''}`}>
@@ -289,6 +191,7 @@ export function AppShell() {
           onToggleMobileNav={toggleMobileNav}
           identity={identity}
           settings={settings}
+          devices={devices}
           multiBranchEnabled={effectiveIsEnabled('multi_branch')}
           onLogout={() => void logout()}
           onSignIn={() => setSignInOpen(true)}
@@ -299,21 +202,23 @@ export function AppShell() {
           className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}${resolvedView === 'products' ? ' is-products' : ''}${resolvedView === 'customers' ? ' is-customers' : ''}${resolvedView === 'inventory' ? ' is-inventory' : ''}${resolvedView === 'reports' ? ' is-reports' : ''}${resolvedView === 'settings' ? ' is-settings' : ''}`}
         >
           <div className="shell-page-transition">
-            <Routes location={location}>
-              <Route path="/" element={dashboardPage} />
-              <Route path="/dashboard" element={dashboardPage} />
-              <Route path="/pos" element={posPage} />
-              <Route path="/orders" element={ordersPage} />
-              <Route path="/orders/:orderId" element={ordersPage} />
-              <Route path="/products" element={productsPage} />
-              <Route path="/customers" element={customersPage} />
-              <Route path="/inventory" element={inventoryPage} />
-              <Route path="/reports" element={reportsPage} />
-              <Route path="/settings" element={settingsPage} />
-              <Route path="/tables" element={tablesPage} />
-              <Route path="/tables/reservations" element={tablesPage} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            <Suspense fallback={null}>
+              <Routes location={location}>
+                <Route path="/" element={dashboardPage} />
+                <Route path="/dashboard" element={dashboardPage} />
+                <Route path="/pos" element={posPage} />
+                <Route path="/orders" element={ordersPage} />
+                <Route path="/orders/:orderId" element={ordersPage} />
+                <Route path="/products" element={productsPage} />
+                <Route path="/customers" element={customersPage} />
+                <Route path="/inventory" element={inventoryPage} />
+                <Route path="/reports" element={reportsPage} />
+                <Route path="/settings" element={settingsPage} />
+                <Route path="/tables" element={tablesPage} />
+                <Route path="/tables/reservations" element={tablesPage} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
           </div>
         </main>
       </div>
@@ -321,9 +226,8 @@ export function AppShell() {
       {signInOpen ? (
         <SignInDialog
           error={authError}
-          busy={authBusy}
-          onLogin={handleLogin}
-          onSetup={handleSetup}
+          onLogin={login}
+          onSetup={setupOwner}
           onClose={() => setSignInOpen(false)}
         />
       ) : null}

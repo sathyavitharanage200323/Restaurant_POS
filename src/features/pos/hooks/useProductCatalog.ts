@@ -4,6 +4,7 @@ import { CATEGORIES, PRODUCTS } from '../data/sampleData'
 import type { CategoryKey, Product } from '../types'
 
 const STORAGE_KEY = 'lankaserve.menu.custom'
+const CATEGORY_KEYS = new Set<string>(CATEGORIES.map((c) => c.key))
 
 export interface NewMenuItemInput {
   name: string
@@ -35,11 +36,11 @@ function isProductLike(value: unknown): value is Record<string, unknown> {
 function normalizeProduct(value: Record<string, unknown>): Product {
   const rawCategories = Array.isArray(value.categories) ? value.categories : []
   const category = String(value.category ?? rawCategories[0] ?? 'hot-dishes') as CategoryKey
-  const validCategory = CATEGORIES.some((c) => c.key === category) ? category : 'hot-dishes'
+  const validCategory = CATEGORY_KEYS.has(category) ? category : 'hot-dishes'
   const categoriesRaw = rawCategories.length > 0 ? rawCategories : [validCategory]
   const categories = categoriesRaw
     .map((c) => String(c) as CategoryKey)
-    .filter((c): c is CategoryKey => CATEGORIES.some((opt) => opt.key === c))
+    .filter((c): c is CategoryKey => CATEGORY_KEYS.has(c))
   return {
     id: String(value.id ?? `custom-${Date.now()}`),
     code: String(value.code ?? 'CUSTOM'),
@@ -55,7 +56,11 @@ function normalizeProduct(value: Record<string, unknown>): Product {
 }
 
 function writeCustomProducts(products: Product[]) {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(products))
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(products))
+  } catch {
+    throw new Error('Could not save: storage is full. Use a smaller image or an image link.')
+  }
 }
 
 function makeId() {
@@ -72,7 +77,7 @@ export function useProductCatalog() {
     const code = input.code.trim() || `C-${Date.now().toString().slice(-4)}`
     const description = input.description.trim()
     const price = Number.isFinite(input.price) ? Math.max(0, input.price) : 0
-    const category = CATEGORIES.some((c) => c.key === input.category) ? input.category : 'hot-dishes'
+    const category = CATEGORY_KEYS.has(input.category) ? input.category : 'hot-dishes'
     const image = input.image.trim()
     const badge = input.badge?.trim()
 
@@ -93,14 +98,12 @@ export function useProductCatalog() {
       modifiers: [],
     }
 
-    setCustomProducts((current) => {
-      const next = [product, ...current]
-      writeCustomProducts(next)
-      return next
-    })
+    const next = [product, ...customProducts]
+    writeCustomProducts(next)
+    setCustomProducts(next)
 
     return product
-  }, [])
+  }, [customProducts])
 
   return { products, customProducts, addProduct }
 }

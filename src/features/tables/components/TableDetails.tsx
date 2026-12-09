@@ -25,6 +25,7 @@ import {
   STATUS_LABELS,
   TABLE_STATUSES,
 } from '../utils'
+import { useMinuteTick } from '../hooks/useMinuteTick'
 import { ServiceStatusPill, StatusPill } from './StatusPill'
 
 type DetailsTab = 'order' | 'details' | 'history'
@@ -119,6 +120,7 @@ export function TableDetails({
 }: TableDetailsProps) {
   const [tab, setTab] = useState<DetailsTab>('order')
 
+  useMinuteTick()
   const tableOrders = useMemo(
     () => orders.filter((order) => order.tableId === table?.id),
     [orders, table?.id],

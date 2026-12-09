@@ -22,6 +22,7 @@ import {
   SERVICE_STATUS_LABELS,
   STATUS_LABELS,
 } from '../utils'
+import { useMinuteTick } from '../hooks/useMinuteTick'
 import { ServiceStatusPill } from './StatusPill'
 
 export interface PositionDraft {
@@ -109,6 +110,7 @@ export function FloorPlan({
   const canvasRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
 
+  useMinuteTick()
   const activeOrders = useMemo(() => {
     const map = new Map<number, TableOrderRecord>()
     for (const order of orders) {

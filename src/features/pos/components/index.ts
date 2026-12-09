@@ -1,5 +1,4 @@
 export { BillSummary } from './BillSummary'
-export { BottomCategoryBar } from './BottomCategoryBar'
 export { CategoryFilters } from './CategoryFilters'
 export { CategorySidebar } from './CategorySidebar'
 export { CurrentLedger } from './CurrentLedger'

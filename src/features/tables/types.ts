@@ -69,6 +69,9 @@ export interface CustomerRecord {
   phone: string | null
   email: string | null
   notes: string | null
+  /** All-time totals; the snapshot only carries recent orders. */
+  orderCount: number
+  lastOrderAt: string | null
 }
 
 export interface ReservationRecord {
