@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useToast } from '../../hooks/useToast'
 import { useAuth } from '../../hooks/useAuth'
-import { useFeatureFlags } from '../../hooks/useFeatureFlags'
 
 import { createCategory, updateCategory, archiveCategory, restoreCategory } from './services/menuApi'
 
@@ -15,9 +14,8 @@ interface CategoryManagerProps {
 }
 
 /** Category Add / Edit / Archive manager modal */
-export function CategoryManager({ categories, onArchive, onRestore, onRefresh, onClose }: CategoryManagerProps) {
+export function CategoryManager({ onRefresh, onClose }: CategoryManagerProps) {
   const { token } = useAuth()
-  const { isEnabled } = useFeatureFlags(token)
   const [form, setForm] = useState({
     key: '',
     name: '',
@@ -36,8 +34,6 @@ export function CategoryManager({ categories, onArchive, onRestore, onRefresh, o
   useEffect(() => {
     focusInputRef?.focus()
   }, [])
-
-  const handleImageChange = () => {} // not used for categories
 
   const toast = useToast()
 
@@ -166,14 +162,6 @@ export function CategoryManager({ categories, onArchive, onRestore, onRefresh, o
     })
   }
 
-  const openRename = (categoryKey: string, currentName: string) => {
-    setEditingCategory(categoryKey)
-    setForm({
-      key: categoryKey,
-      name: currentName,
-      description: '',
-    })
-  }
   const closeRename = () => {
     setEditingCategory(null)
     setForm({ key: '', name: '', description: '' })
@@ -231,6 +219,9 @@ export function CategoryManager({ categories, onArchive, onRestore, onRefresh, o
       </div>
 
       <div className="tables-modal-body" style={{ padding: '1.5rem' }}>
+        {errorMsg ? <p role="alert" style={{ color: 'var(--danger)' }}>{errorMsg}</p> : null}
+        {successMsg ? <p role="status">{successMsg}</p> : null}
+
         {/* Form section */}
         <div style={{ marginBottom: '1.5rem' }}>
           {editingCategory ? (
@@ -359,7 +350,7 @@ export function CategoryManager({ categories, onArchive, onRestore, onRefresh, o
             <div style={{ marginTop: '1rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border)' }}>
               <button
                 type="button"
-                onClick={() => handleArchive(form.key, form.name)}
+                onClick={() => openArchive(form.key, form.name)}
                 disabled={isArchiving}
                 style={{
                   padding: '0.4rem 0.5rem',

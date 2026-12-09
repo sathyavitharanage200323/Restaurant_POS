@@ -295,7 +295,7 @@ export function TopNavigation({
               <div className="shell-status-detail"><strong>State</strong><span>{printer.label}</span></div>
               <div className="shell-status-detail"><strong>Detail</strong><span>{printer.detail}</span></div>
               {printer.lastCheckedAt ? <div className="shell-status-detail"><strong>Checked</strong><span>{printer.lastCheckedAt}</span></div> : null}
-              <button type="button" className="shell-status-action" onClick={() => void checkPrinter()}>Refresh</button>
+              <button type="button" className="shell-status-action" onClick={checkPrinter}>Refresh</button>
             </div>
           ) : null}
         </div>

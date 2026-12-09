@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { AppIcon } from '../../components/common/AppIcon'
 import { getElectronApi, unwrap } from '../../services/ipc'
@@ -136,36 +136,29 @@ function asBool(value: unknown, fallback = false): boolean {
 export function SettingsPage({ token, identity }: SettingsPageProps) {
   const [settings, setSettings] = useState<SettingsMap>({})
   const [draft, setDraft] = useState<SettingsMap>({})
-  const [loading, setLoading] = useState(true)
+  const [loadedToken, setLoadedToken] = useState<string | null | undefined>(undefined)
+  const loading = loadedToken !== token
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const canManage = !!token && (identity?.permissions.includes('settings.manage') ?? false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      if (!token) {
-        setSettings({})
-        setDraft({})
-        return
-      }
-      const result = await getElectronApi().settings.get(token)
-      const data = unwrap(result)
-      setSettings(data)
-      setDraft(data)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load settings.')
-    } finally {
-      setLoading(false)
-    }
-  }, [token])
-
   useEffect(() => {
-    void load()
-  }, [load])
+    const request: Promise<SettingsMap> = token
+      ? getElectronApi().settings.get(token).then(unwrap)
+      : Promise.resolve({})
+    void request
+      .then((data) => {
+        setSettings(data)
+        setDraft(data)
+        setError(null)
+      })
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : 'Unable to load settings.')
+      })
+      .finally(() => setLoadedToken(token))
+  }, [token])
 
   const dirtyKeys = useMemo(() => {
     return Object.keys(draft).filter((key) => draft[key] !== settings[key])

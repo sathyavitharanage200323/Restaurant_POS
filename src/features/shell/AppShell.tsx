@@ -100,9 +100,12 @@ export function AppShell() {
     [location.pathname, location.search],
   )
 
-  useEffect(() => {
+  // Collapse the sidebar on navigation, adjusting state during render instead of in an effect.
+  const [sidebarLocationKey, setSidebarLocationKey] = useState(locationKey)
+  if (sidebarLocationKey !== locationKey) {
+    setSidebarLocationKey(locationKey)
     setSidebarExpanded(false)
-  }, [locationKey])
+  }
 
   const navigate = useCallback(
     (view: AppView, module?: string) => {

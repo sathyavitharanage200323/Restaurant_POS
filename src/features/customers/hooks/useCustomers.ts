@@ -55,26 +55,34 @@ export function useCustomers(token: string | null) {
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [reservations, setReservations] = useState<ReservationRecord[]>([])
   const [orders, setOrders] = useState<TableOrderRecord[]>([])
-  const [loading, setLoading] = useState(true)
+  // The token whose data has arrived; undefined while a manual reload is pending.
+  const [loadedToken, setLoadedToken] = useState<string | null | undefined>(undefined)
+  const loading = loadedToken !== token
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const snapshot = await loadTables(token)
-      setCustomers(snapshot.customers)
-      setReservations(snapshot.reservations)
-      setOrders(snapshot.orders)
-      setError(null)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load customers.')
-    } finally {
-      setLoading(false)
-    }
-  }, [token])
+  const load = useCallback(
+    () =>
+      loadTables(token)
+        .then((snapshot) => {
+          setCustomers(snapshot.customers)
+          setReservations(snapshot.reservations)
+          setOrders(snapshot.orders)
+          setError(null)
+        })
+        .catch((cause: unknown) => {
+          setError(cause instanceof Error ? cause.message : 'Unable to load customers.')
+        })
+        .finally(() => setLoadedToken(token)),
+    [token],
+  )
 
   useEffect(() => {
     void load()
+  }, [load])
+
+  const reload = useCallback(() => {
+    setLoadedToken(undefined)
+    return load()
   }, [load])
 
   const summaries = useMemo(
@@ -82,5 +90,5 @@ export function useCustomers(token: string | null) {
     [customers, reservations, orders],
   )
 
-  return { customers: summaries, reservations, orders, loading, error, reload: load }
+  return { customers: summaries, reservations, orders, loading, error, reload }
 }
