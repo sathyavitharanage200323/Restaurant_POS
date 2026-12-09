@@ -2,6 +2,12 @@
 
 Mandatory for all work in this repository.
 
+## Offline first
+
+- The till must work fully without an internet connection. No screen, sale or sign-in may wait on the network.
+- Write to the local database first; the cloud is synced from it in the background.
+- Syncing must not interrupt the user, and must be safe to retry: the same record sent twice is stored once.
+
 ## Builds: from `main` only
 
 - Run builds (`npm run build`, `npm run electron:build`) from `main`, after `git switch main && git pull --ff-only`. Never ship or hand over a build made from another branch.
