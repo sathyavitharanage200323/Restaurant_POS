@@ -1,0 +1,23 @@
+# Rules
+
+Mandatory for all work in this repository.
+
+## Lint: zero errors, zero warnings
+
+- Before calling any task done, run `npm run lint -- --deny-warnings`. It must exit 0.
+- Fix the cause. Do not silence it with disable comments or by turning rules off in `.oxlintrc.json`.
+
+## Algorithms: best Big-O
+
+- Use the method with the best time complexity for the job, then the best space complexity.
+- Build a `Map` or `Set` for repeated lookups; no `find` / `includes` inside a loop.
+- Let SQLite filter, join, sort and aggregate, with an index for the columns used. No query inside a loop.
+- When two options have the same Big-O, take the simpler one.
+
+## Code search: graphify and semble, not grep
+
+- Do not use `grep`, `rg` or shell text scraping to search the code.
+- Relationships (what calls what, how a flow works): `graphify query "<question>"`, `graphify path "<A>" "<B>"`, `graphify explain "<name>"`.
+- Finding an implementation: the semble `search` and `find_related` tools, or `semble search "<query>" .`.
+- Fall back to `grep` only when both fail to answer, and say so.
+- After changing code, run `graphify update .` so the graph stays current.
