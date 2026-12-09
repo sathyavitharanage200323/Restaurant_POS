@@ -17,16 +17,10 @@ npm run lint              # oxlint
 npm run test:foundation   # service tests: auth, RBAC, features, settings, audit, backup
 npm run test:tables       # service tests: tables, reservations, table orders
 npm run test:ipc          # end-to-end IPC through a hidden sandboxed window
-npm run test:tables:ui    # UI QA of the tables screen
+npm run test:tables:ui    # UI QA of the tables screen (exits 0 even on failure; read the output)
 ```
 
 There is no test framework or name filter. Each suite is a script in `scripts/` that runs against compiled `dist-electron/` and a temp database. Service tests must run under Electron's Node (the `run-*-test.cjs` wrappers set `ELECTRON_RUN_AS_NODE=1`) so the `better-sqlite3` native module matches. To run one case, comment out the other `test(...)` blocks.
-
-## Known breakage (checked 2026-12-09; delete this section once fixed)
-
-- `npm run build` fails: type errors in `src/features/products/` and `src/hooks/useToast.ts`.
-- `npm run electron:compile` fails: `electron/services/product-service.ts` and `electron/ipc/products-handlers.ts`. So `electron:dev` and all `test:*` scripts stop here.
-- `database/migrations/005_products_module.sql` has a SQL syntax error (`'Chef\'s Pick'`; SQLite escapes a quote as `''`), so migrations fail on a fresh database and the app quits at startup.
 
 ## Architecture
 
@@ -48,4 +42,4 @@ The renderer is sandboxed and never touches SQLite or Node. `docs/` describes th
 
 **Renderer shell.** `src/features/shell/` owns routing (`HashRouter`). A new screen needs entries in `navigation.ts` (nav item, `ROUTE_PATHS`, `resolveRoute`, `pathForView`) and in `AppShell.tsx` (permission gate and `<Route>`). Without a signed-in session the shell runs in demo mode: all features on, `DEMO_PERMISSIONS` applied.
 
-**What is actually persisted.** Auth, settings, feature flags, tables/reservations/table orders and POS sale creation go through IPC. The POS catalog (`pos/data/sampleData.ts` plus localStorage), dashboard and orders screens use demo data. The products backend is unfinished: `products-handlers.ts` is never imported, preload exposes no `products` API, and `products/services/menuApi.ts` is a stub.
+**What is actually persisted.** Auth, settings, feature flags, tables/reservations/table orders and POS sale creation go through IPC. The POS catalog and Products screen (`pos/data/sampleData.ts` plus localStorage), dashboard and orders screens use demo data. There is no products backend yet: migration 005 creates the `product_categories` and `products` tables, but no service or IPC reads them.

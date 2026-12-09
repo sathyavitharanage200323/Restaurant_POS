@@ -8,17 +8,6 @@ const SEEDS_DIR = path.join(__dirname, '../../database/seeds')
 let connection: Database.Database | null = null
 let activeDbPath: string | null = null
 
-export interface DbTestRow {
-  id: number
-  message: string
-  created_at: string
-}
-
-export interface DatabaseStatus {
-  migrations: number
-  rows: number
-}
-
 function sqlFiles(dir: string): string[] {
   if (!fs.existsSync(dir)) {
     throw new Error(`Database folder not found: ${dir}`)
@@ -115,34 +104,4 @@ export function runSeeds(db: Database.Database = getDatabase()): number {
     appliedCount += 1
   }
   return appliedCount
-}
-
-export function insertTestRow(
-  message: string,
-  db: Database.Database = getDatabase(),
-): DbTestRow {
-  const result = db.prepare('INSERT INTO db_test (message) VALUES (?)').run(message)
-  const id = Number(result.lastInsertRowid)
-  return getTestRow(id, db)
-}
-
-export function getTestRow(id: number, db: Database.Database = getDatabase()): DbTestRow {
-  return db
-    .prepare('SELECT id, message, created_at FROM db_test WHERE id = ?')
-    .get(id) as DbTestRow
-}
-
-export function listTestRows(db: Database.Database = getDatabase()): DbTestRow[] {
-  return db
-    .prepare('SELECT id, message, created_at FROM db_test ORDER BY id')
-    .all() as DbTestRow[]
-}
-
-export function databaseStatus(db: Database.Database = getDatabase()): DatabaseStatus {
-  const migrations = (
-    db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number }
-  ).count
-  const rows = (db.prepare('SELECT COUNT(*) AS count FROM db_test').get() as { count: number })
-    .count
-  return { migrations, rows }
 }

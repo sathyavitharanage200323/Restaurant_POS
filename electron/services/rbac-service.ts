@@ -27,7 +27,6 @@ export const PERMISSION_KEYS = [
   'audit.view',
   'backup.create',
   'backup.restore',
-  'db.test',
 ] as const
 
 export type RoleKey = (typeof ROLE_KEYS)[number]

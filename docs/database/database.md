@@ -2,7 +2,7 @@
 
 ## One connection, one migration system
 
-The application still uses the SQLite connection created in Step 4 at:
+The application uses one SQLite connection, created in:
 
 `electron/database/index.ts`
 
@@ -14,9 +14,7 @@ The database file lives in Electron's `userData` folder on Windows:
 
 ## Migrations and seeds
 
-- `database/migrations/001_create_db_test.sql` — Step 4 test table
 - `database/migrations/002_foundation_tables.sql` — Step 5 foundation tables
-- `database/seeds/001_sample_rows.sql` — Step 4 sample row
 - `database/seeds/002_foundation_seed.sql` — roles, permissions, feature definitions, presets and default settings
 
 Migration and seed files are applied in filename order. Applied files are recorded in `schema_migrations` and `seed_history`, so restarting the app does not re-apply them.
@@ -35,8 +33,6 @@ Seed statements use `INSERT OR IGNORE`, so they are safe to run more than once.
 | `settings` | Key/value settings stored as JSON |
 | `audit_logs` | Insert-only activity records |
 | `backup_history` | Local backup file records |
-
-The `db_test` table from Step 4 remains for the small database smoke test. It is not a restaurant feature.
 
 ## Settings
 

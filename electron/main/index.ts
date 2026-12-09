@@ -6,6 +6,7 @@ import { registerIpcHandlers } from '../ipc/index'
 
 const DEV_URL = process.env.ELECTRON_START_URL ?? 'http://localhost:5173'
 const isDev = !app.isPackaged
+const APP_ICON = path.join(__dirname, '../..', isDev ? 'public' : 'dist', 'icon.png')
 
 function initializeDatabase(): void {
   const dbPath = path.join(app.getPath('userData'), 'restaurant_pos.db')
@@ -20,6 +21,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
+    icon: APP_ICON,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -44,6 +46,8 @@ app.whenReady().then(() => {
     return
   }
 
+  // macOS ignores the window icon; the dock has its own.
+  app.dock?.setIcon(APP_ICON)
   registerIpcHandlers()
   createWindow()
 

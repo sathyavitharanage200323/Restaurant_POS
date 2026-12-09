@@ -188,17 +188,11 @@ async function main() {
   })
 
   await test('10. Restore replaces the database and preserves backed-up data', () => {
-    dbModule.insertTestRow('row-added-after-backup', dbModule.getDatabase())
-    assert.ok(
-      dbModule.listTestRows().some((row) => row.message === 'row-added-after-backup'),
-    )
+    settings.updateSettings({ 'restaurant.name': 'Changed After Backup' }, owner)
+    assert.equal(settings.getSettings()['restaurant.name'], 'Changed After Backup')
 
     const result = backup.restoreBackup(backupInfo.filePath, backupDir, owner)
     assert.equal(result.message, 'Backup restored successfully.')
-
-    const rows = dbModule.listTestRows()
-    assert.equal(rows.some((row) => row.message === 'row-added-after-backup'), false)
-    assert.ok(rows.some((row) => row.message === 'sample-row-from-seed'))
 
     const restoredSettings = settings.getSettings()
     assert.equal(restoredSettings['restaurant.name'], 'Test Restaurant')

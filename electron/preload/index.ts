@@ -29,17 +29,9 @@ interface FeatureDefinition {
   dependencies: string[]
 }
 
-interface DbTestRow {
-  id: number
-  message: string
-  created_at: string
-}
-
 // Only these explicit functions are available to React.
 // No database object, no filesystem, no Node.js modules, no arbitrary SQL.
 contextBridge.exposeInMainWorld('electronAPI', {
-  getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version'),
-
   auth: {
     hashPolicy: (): Promise<IpcResult<{ algorithm: string; keyLength: number }>> =>
       ipcRenderer.invoke('auth:hashPolicy'),
@@ -130,15 +122,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
       filePath: string,
     ): Promise<IpcResult<{ message: string; restoredAt: string }>> =>
       ipcRenderer.invoke('backup:restore', token, filePath),
-  },
-
-  dbTest: {
-    insert: (token: string, message: string): Promise<IpcResult<DbTestRow>> =>
-      ipcRenderer.invoke('db:test:insert', token, message),
-    list: (token: string): Promise<IpcResult<DbTestRow[]>> =>
-      ipcRenderer.invoke('db:test:list', token),
-    status: (token: string): Promise<IpcResult<{ migrations: number; rows: number }>> =>
-      ipcRenderer.invoke('db:test:status', token),
   },
 
   tables: {

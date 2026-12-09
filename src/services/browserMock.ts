@@ -103,10 +103,6 @@ const EMPTY_TABLES: TablesSnapshot = {
 
 // ── The mock ─────────────────────────────────────────────────────────────────
 export const browserMock: ElectronApi = {
-  async getAppVersion() {
-    return '1.0.0-browser'
-  },
-
   auth: {
     async hashPolicy() {
       return ok({ algorithm: 'bcrypt', keyLength: 60 })
@@ -297,18 +293,6 @@ export const browserMock: ElectronApi = {
     },
     async restore() {
       return fail('Not supported in browser mode.')
-    },
-  },
-
-  dbTest: {
-    async insert() {
-      return fail('Not supported in browser mode.')
-    },
-    async list() {
-      return ok([])
-    },
-    async status() {
-      return ok({ migrations: 0, rows: 0 })
     },
   },
 

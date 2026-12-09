@@ -52,9 +52,9 @@ INSERT OR IGNORE INTO product_categories (key, name, description, sort_order, is
 
 -- Seed products matching the existing POS catalog
 INSERT OR IGNORE INTO products (sku, name, description, category_id, price, cost_price, image_ref, badge, tags_json, modifiers_json, is_available, stock_tracked, stock_qty, is_archived, sort_order) VALUES
-  ('KT-101', 'Seafood Cheese Kottu', 'Chopped roti, prawns, calamari, melting cheese', 1, 2450, 850, 'seafood-cheese-kottu', 'Chef\'s Pick', '[\"most-ordered\",\"spiced\"]', '[\"Extra cheese\",\"Extra spicy\"]', 1, 0, 0, 0, 1),
-  ('FR-204', 'Chicken Fried Rice Combo', 'Wok fried rice, crispy chicken, garlic sauce', 1, 1850, 700, 'chicken-fried-rice', 'Combo', '[\"most-ordered\",\"quick\"]', '[\"Extra egg\",\"No onion\"]', 1, 0, 0, 0, 1),
-  ('PR-318', 'Devilled Negombo Prawns', 'Tiger prawns, capsicum, chilli and tomato glaze', 2, 2200, 950, 'devilled-negombo-prawns', 'Popular', '[\"most-ordered\",\"spiced\"]', '[\"Medium spice\",\"Extra chilli\"]', 1, 0, 0, 0, 1),
-  ('DR-402', 'Ceylon Spiced Iced Coffee', 'Cold brewed coffee, cinnamon, cardamom, milk', 3, 850, 300, 'spiced-iced-coffee', 'Artisan', ['beverage','plant-based'], ['Less sugar','Extra ice'], 1, 0, 0, 0, 1),
-  ('BR-511', 'Mutton Dum Biriyani', 'Slow-cooked mutton, basmati rice, fried shallots', 1, 3100, 1200, 'mutton-dum-biriyani', 'Signature', ['most-ordered'], ['Extra gravy','Extra raisins'], 1, 0, 0, 0, 1),
-  ('DS-607', 'Steamed Kithul Wattalappam', 'Kithul treacle custard, coconut, cardamom', 4, 650, 250, 'kithul-wattalappam', 'Local Classic', ['plant-based','quick'], ['Extra kithul drizzle'], 1, 0, 0, 0, 1);
+  ('KT-101', 'Seafood Cheese Kottu', 'Chopped roti, prawns, calamari, melting cheese', 1, 2450, 850, 'seafood-cheese-kottu', 'Chef''s Pick', '["most-ordered","spiced"]', '["Extra cheese","Extra spicy"]', 1, 0, 0, 0, 1),
+  ('FR-204', 'Chicken Fried Rice Combo', 'Wok fried rice, crispy chicken, garlic sauce', 1, 1850, 700, 'chicken-fried-rice', 'Combo', '["most-ordered","quick"]', '["Extra egg","No onion"]', 1, 0, 0, 0, 1),
+  ('PR-318', 'Devilled Negombo Prawns', 'Tiger prawns, capsicum, chilli and tomato glaze', 2, 2200, 950, 'devilled-negombo-prawns', 'Popular', '["most-ordered","spiced"]', '["Medium spice","Extra chilli"]', 1, 0, 0, 0, 1),
+  ('DR-402', 'Ceylon Spiced Iced Coffee', 'Cold brewed coffee, cinnamon, cardamom, milk', 3, 850, 300, 'spiced-iced-coffee', 'Artisan', '["beverage","plant-based"]', '["Less sugar","Extra ice"]', 1, 0, 0, 0, 1),
+  ('BR-511', 'Mutton Dum Biriyani', 'Slow-cooked mutton, basmati rice, fried shallots', 1, 3100, 1200, 'mutton-dum-biriyani', 'Signature', '["most-ordered"]', '["Extra gravy","Extra raisins"]', 1, 0, 0, 0, 1),
+  ('DS-607', 'Steamed Kithul Wattalappam', 'Kithul treacle custard, coconut, cardamom', 4, 650, 250, 'kithul-wattalappam', 'Local Classic', '["plant-based","quick"]', '["Extra kithul drizzle"]', 1, 0, 0, 0, 1);
