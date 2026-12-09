@@ -13,6 +13,12 @@ Mandatory for all work in this repository.
 - Before calling any task done, run `npm run lint -- --deny-warnings`. It must exit 0.
 - Fix the cause. Do not silence it with disable comments or by turning rules off in `.oxlintrc.json`.
 
+## Implementation: the best way, not the habitual one
+
+- Before building a feature, check for a better fit than the traditional pattern: something already in this codebase, then a built-in React 19 or platform feature, then an installed dependency.
+- Hooks: derive during render instead of syncing with `useEffect`; consider `useSyncExternalStore` (browser or external stores), `useActionState` / `useTransition` (pending and error state), `useOptimistic`, `useDeferredValue` and `useEffectEvent` before hand-rolling the same thing.
+- "Best" means correct, simplest and fastest. Do not add a hook or abstraction that buys nothing.
+
 ## Algorithms: best Big-O
 
 - Use the method with the best time complexity for the job, then the best space complexity.

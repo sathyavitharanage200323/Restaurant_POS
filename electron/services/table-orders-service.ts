@@ -5,7 +5,9 @@ import {
   getActiveOrderRow,
   getTableRow,
   isActiveOrderStatus,
+  readOrder,
   readSnapshot,
+  readSplits,
   recordTableActivity,
   requireTablesActor,
 } from './tables-shared'
@@ -76,7 +78,7 @@ function round2(value: number): number {
 }
 
 function getOrderRecord(orderId: number): TableOrderRecord | undefined {
-  return readSnapshot().orders.find((order) => order.id === orderId)
+  return readOrder(orderId)
 }
 
 function nextOrderNo(): string {
@@ -709,7 +711,6 @@ export function splitBill(token: unknown, orderIdValue: unknown, splitsValue: un
         orderId,
       )
     }
-    const allSplits = readSnapshot().splits
-    return createdSplits.map((id) => allSplits.find((split) => split.id === id)!)
+    return readSplits(createdSplits)
   })
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { startTransition, useActionState, useMemo, useState } from 'react'
 
 import { formatLkr } from '../../../utils/currency'
 import type { BillTotals, PaymentMethodKey } from '../types'
@@ -9,11 +9,8 @@ export interface CheckoutPayload {
 }
 
 interface CheckoutDialogProps {
-  open: boolean
   totals: BillTotals
   method: PaymentMethodKey
-  busy?: boolean
-  error?: string | null
   onClose: () => void
   onComplete: (payload: CheckoutPayload) => void | Promise<void>
 }
@@ -31,9 +28,17 @@ function buildQuickCashChoices(payable: number): number[] {
   return unique.slice(0, 8)
 }
 
-export function CheckoutDialog({ open, totals, method, busy = false, error = null, onClose, onComplete }: CheckoutDialogProps) {
+export function CheckoutDialog({ totals, method, onClose, onComplete }: CheckoutDialogProps) {
   const [tendered, setTendered] = useState('')
   const [reference, setReference] = useState('')
+  const [error, complete, busy] = useActionState(async (_previous: string | null, payload: CheckoutPayload) => {
+    try {
+      await onComplete(payload)
+      return null
+    } catch (cause) {
+      return cause instanceof Error ? cause.message : 'Unable to complete payment.'
+    }
+  }, null)
 
   const tenderAmount = useMemo(() => {
     const n = Number(tendered)
@@ -48,14 +53,14 @@ export function CheckoutDialog({ open, totals, method, busy = false, error = nul
     !busy &&
     (method === 'cash' ? tenderAmount >= totals.payable : reference.trim().length > 0)
 
-  if (!open) return null
-
   const submit = () => {
     if (!canComplete) return
-    void onComplete({
-      tenderedAmount: method === 'cash' ? tenderAmount : totals.payable,
-      paymentReference: needsReference ? reference.trim() : undefined,
-    })
+    startTransition(() =>
+      complete({
+        tenderedAmount: method === 'cash' ? tenderAmount : totals.payable,
+        paymentReference: needsReference ? reference.trim() : undefined,
+      }),
+    )
   }
 
   const onNumpad = (key: string) => {

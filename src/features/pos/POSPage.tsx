@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { getElectronApi, unwrap } from '../../services/ipc'
 import type { PosSaleRecord } from '../../types/electron-api'
 import { formatLkr } from '../../utils/currency'
 import { settingString } from '../shell/hooks/useAppSettings'
-import { useDeviceStatus } from '../shell/hooks/useDeviceStatus'
+import type { DeviceStatuses } from '../shell/hooks/useDeviceStatus'
 import {
   BillSummary,
   CategorySidebar,
@@ -24,6 +24,7 @@ import {
   FILTER_CHIPS,
   QUICK_SERVE_ITEMS,
 } from './data/sampleData'
+import { filterProducts } from './filterProducts'
 import { usePosOrder } from './hooks/usePosOrder'
 import { usePosUi } from './hooks/usePosUi'
 import { useProductCatalog } from './hooks/useProductCatalog'
@@ -32,6 +33,7 @@ import type { HeldOrder } from './types'
 interface POSPageProps {
   token?: string | null
   settings?: Record<string, unknown>
+  devices: DeviceStatuses
 }
 
 const HELD_ORDERS_KEY = 'lankaserve.pos.held-orders'
@@ -67,7 +69,7 @@ function numSetting(settings: Record<string, unknown>, key: string, fallback: nu
   return typeof settings[key] === 'number' && Number.isFinite(settings[key] as number) ? (settings[key] as number) : fallback
 }
 
-export function POSPage({ token = null, settings = {} }: POSPageProps) {
+export function POSPage({ token = null, settings = {}, devices }: POSPageProps) {
   const billing = {
     taxEnabled: boolSetting(settings, 'billing.taxEnabled', true),
     taxRate: numSetting(settings, 'billing.taxRate', 8),
@@ -89,12 +91,10 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
   const [heldOrders, setHeldOrders] = useState<HeldOrder[]>(readHeldOrders)
   const [recallOpen, setRecallOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
-  const [checkoutBusy, setCheckoutBusy] = useState(false)
-  const [checkoutError, setCheckoutError] = useState<string | null>(null)
   const [completedSale, setCompletedSale] = useState<PosSaleRecord | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const terminalId = settingString(settings, 'terminal.id', 'TERM-01')
-  const { kds, printer } = useDeviceStatus(settings)
+  const { kds, printer } = devices
 
   useEffect(() => {
     writeHeldOrders(heldOrders)
@@ -106,38 +106,18 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
     return () => window.clearTimeout(t)
   }, [notice])
 
-  const filteredProducts = useMemo(() => {
-    const query = ui.search.trim().toLowerCase()
-    const chipTag = ui.activeChip
-      ? FILTER_CHIPS.find((chip) => chip.key === ui.activeChip)?.tag
-      : undefined
+  const filteredProducts = useMemo(
+    () => filterProducts(products, { search: ui.search, category: ui.category, activeChip: ui.activeChip }),
+    [products, ui.activeChip, ui.category, ui.search],
+  )
 
-    return products.filter((product) => {
-      const matchesCategory =
-        ui.category === 'all' || product.categories.includes(ui.category)
-      const matchesChip = !chipTag || product.tags.includes(chipTag)
-      const searchableText = [
-        product.code,
-        product.name,
-        product.description,
-        ...product.tags,
-        ...product.categories,
-      ]
-        .join(' ')
-        .toLowerCase()
-      const matchesSearch = !query || searchableText.includes(query)
-
-      return matchesCategory && matchesChip && matchesSearch
-    })
-  }, [products, ui.activeChip, ui.category, ui.search])
-
-  const stopVoice = useCallback(() => {
+  const stopVoice = () => {
     recognitionRef.current?.stop()
     recognitionRef.current = null
     ui.setVoiceActive(false)
-  }, [ui])
+  }
 
-  const handleVoiceToggle = useCallback(() => {
+  const handleVoiceToggle = () => {
     if (ui.voiceActive) {
       stopVoice()
       return
@@ -179,11 +159,12 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
       setNotice('Unable to start voice search.')
       stopVoice()
     }
-  }, [stopVoice, ui])
+  }
 
-  useEffect(() => () => stopVoice(), [stopVoice])
+  // Unmount only. Depending on stopVoice ran this cleanup on every render and killed recognition.
+  useEffect(() => () => recognitionRef.current?.stop(), [])
 
-  const holdCurrentOrder = useCallback((source: 'hold' | 'save') => {
+  const holdCurrentOrder = (source: 'hold' | 'save') => {
     if (order.lines.length === 0) {
       setNotice('No items to hold.')
       return
@@ -199,9 +180,9 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
     setHeldOrders((current) => [entry, ...current])
     order.clearOrder()
     setNotice(source === 'save' ? 'Order saved to held tickets.' : 'Order moved to held tickets.')
-  }, [order, ui.orderType, ui.paymentMethod])
+  }
 
-  const handleRecall = useCallback((held: HeldOrder) => {
+  const handleRecall = (held: HeldOrder) => {
     if (order.lines.length > 0) {
       const ok = window.confirm('Replace the current order with the selected held ticket?')
       if (!ok) return
@@ -212,13 +193,13 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
     setHeldOrders((current) => current.filter((item) => item.id !== held.id))
     setRecallOpen(false)
     setNotice('Held ticket recalled.')
-  }, [order, ui])
+  }
 
-  const handleDeleteHeld = useCallback((id: string) => {
+  const handleDeleteHeld = (id: string) => {
     setHeldOrders((current) => current.filter((item) => item.id !== id))
-  }, [])
+  }
 
-  const handleVoid = useCallback(() => {
+  const handleVoid = () => {
     if (order.lines.length === 0) {
       setNotice('No items to void.')
       return
@@ -227,50 +208,42 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
     if (!ok) return
     order.clearOrder()
     setNotice('Current order voided.')
-  }, [order])
+  }
 
-  const handleClear = useCallback(() => {
+  const handleClear = () => {
     if (order.lines.length === 0) return
     const ok = window.confirm('Clear all items from the current order?')
     if (!ok) return
     order.clearOrder()
     setNotice('Order cleared.')
-  }, [order])
+  }
 
-  const handleCheckoutComplete = useCallback(async (payload: CheckoutPayload) => {
-    setCheckoutBusy(true)
-    setCheckoutError(null)
-    try {
-      const result = await getElectronApi().pos.createSale(token ?? '', {
-        orderType: ui.orderType,
-        paymentMethod: ui.paymentMethod,
-        subtotal: order.totals.subtotal,
-        serviceCharge: order.totals.serviceCharge,
-        taxAmount: order.totals.governmentTax,
-        discountAmount: order.totals.loyaltyReward,
-        total: order.totals.payable,
-        tenderedAmount: payload.tenderedAmount,
-        paymentReference: payload.paymentReference,
-        terminalId,
-        lines: order.lines.map((line) => ({
-          productId: line.productId,
-          name: line.name,
-          unitPrice: line.unitPrice,
-          quantity: line.quantity,
-          modifiers: line.modifiers,
-        })),
-      })
-      const sale = unwrap(result)
-      setCompletedSale(sale)
-      order.clearOrder()
-      setCheckoutOpen(false)
-      setNotice(`Payment completed. Receipt ${sale.receiptNo}`)
-    } catch (cause) {
-      setCheckoutError(cause instanceof Error ? cause.message : 'Unable to complete payment.')
-    } finally {
-      setCheckoutBusy(false)
-    }
-  }, [order, terminalId, token, ui.orderType, ui.paymentMethod])
+  const handleCheckoutComplete = async (payload: CheckoutPayload) => {
+    const result = await getElectronApi().pos.createSale(token ?? '', {
+      orderType: ui.orderType,
+      paymentMethod: ui.paymentMethod,
+      subtotal: order.totals.subtotal,
+      serviceCharge: order.totals.serviceCharge,
+      taxAmount: order.totals.governmentTax,
+      discountAmount: order.totals.loyaltyReward,
+      total: order.totals.payable,
+      tenderedAmount: payload.tenderedAmount,
+      paymentReference: payload.paymentReference,
+      terminalId,
+      lines: order.lines.map((line) => ({
+        productId: line.productId,
+        name: line.name,
+        unitPrice: line.unitPrice,
+        quantity: line.quantity,
+        modifiers: line.modifiers,
+      })),
+    })
+    const sale = unwrap(result)
+    setCompletedSale(sale)
+    order.clearOrder()
+    setCheckoutOpen(false)
+    setNotice(`Payment completed. Receipt ${sale.receiptNo}`)
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -367,7 +340,7 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
               onHold={() => holdCurrentOrder('hold')}
               onSave={() => holdCurrentOrder('save')}
               onVoid={handleVoid}
-              onCheckout={() => { setCheckoutError(null); setCheckoutOpen(true) }}
+              onCheckout={() => setCheckoutOpen(true)}
               hasItems={order.lines.length > 0}
               heldCount={heldOrders.length}
             />
@@ -390,15 +363,14 @@ export function POSPage({ token = null, settings = {} }: POSPageProps) {
           onDelete={handleDeleteHeld}
         />
 
-        <CheckoutDialog
-          open={checkoutOpen}
-          totals={order.totals}
-          method={ui.paymentMethod}
-          busy={checkoutBusy}
-          error={checkoutError}
-          onClose={() => { if (!checkoutBusy) { setCheckoutOpen(false); setCheckoutError(null) } }}
-          onComplete={handleCheckoutComplete}
-        />
+        {checkoutOpen ? (
+          <CheckoutDialog
+            totals={order.totals}
+            method={ui.paymentMethod}
+            onClose={() => setCheckoutOpen(false)}
+            onComplete={handleCheckoutComplete}
+          />
+        ) : null}
 
         {completedSale ? (
           <div className="pos-dialog-backdrop" role="dialog" aria-modal="true" aria-label="Payment receipt">

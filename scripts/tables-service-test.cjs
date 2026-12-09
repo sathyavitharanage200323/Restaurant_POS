@@ -320,6 +320,23 @@ async function main() {
     db.prepare("UPDATE feature_definitions SET enabled = 1 WHERE key = 'tables'").run()
   })
 
+  await test('13. Snapshot stays bounded as history grows; customer totals stay exact', () => {
+    const { id: tableId } = db.prepare("SELECT id FROM dining_tables WHERE is_active = 1 AND status = 'available' LIMIT 1").get()
+    const { id: customerId } = db.prepare('SELECT id FROM customers LIMIT 1').get()
+    const insert = db.prepare(`INSERT INTO table_orders (order_no, table_id, customer_id, order_type, status, payment_status, created_at)
+      VALUES (?, ?, ?, (SELECT order_type FROM table_orders LIMIT 1), 'completed', 'paid', datetime('now', ?))`)
+    for (let i = 0; i < 50; i += 1) insert.run(`HIST-${i}`, tableId, customerId, `-${100 + i} days`)
+
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const finished = snapshot.orders.filter((order) => order.orderNo.startsWith('HIST-'))
+    assert.ok(finished.length <= 6, `expected at most 6 old orders, received ${finished.length}`)
+    const { total } = db.prepare('SELECT COUNT(*) AS total FROM table_orders WHERE customer_id = ?').get(customerId)
+    assert.equal(snapshot.customers.find((c) => c.id === customerId).orderCount, total)
+
+    const oldest = db.prepare("SELECT id FROM table_orders WHERE order_no = 'HIST-49'").get()
+    assert.equal(tableOrdersService.reopenOrder(token, oldest.id).id, oldest.id, 'old orders can still be looked up')
+  })
+
   dbModule.closeDatabase()
 
   const failed = results.filter((result) => !result.ok)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
 
 import { AppIcon } from '../../../components/common/AppIcon'
 
@@ -14,9 +14,12 @@ interface ModalProps {
 export function Modal({ title, subtitle, children, footer, onClose, size = 'medium' }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
+  // The latest onClose, without re-running the effect (which would steal focus) when it changes.
+  const close = useEffectEvent(() => onClose())
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKeyDown)
     const focusTarget = dialogRef.current?.querySelector<HTMLElement>(
@@ -24,7 +27,7 @@ export function Modal({ title, subtitle, children, footer, onClose, size = 'medi
     )
     focusTarget?.focus()
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [])
 
   return (
     <div className="tables-modal-scrim" onMouseDown={onClose}>

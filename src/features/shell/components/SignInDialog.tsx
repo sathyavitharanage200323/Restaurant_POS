@@ -1,35 +1,33 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useActionState, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { AppIcon } from '../../../components/common/AppIcon'
 
 interface SignInDialogProps {
   error: string | null
-  busy: boolean
   onLogin: (username: string, password: string) => Promise<unknown>
   onSetup: (input: { username: string; fullName: string; password: string }) => Promise<unknown>
   onClose: () => void
 }
 
-export function SignInDialog({ error, busy, onLogin, onSetup, onClose }: SignInDialogProps) {
+export function SignInDialog({ error, onLogin, onSetup, onClose }: SignInDialogProps) {
   const [mode, setMode] = useState<'login' | 'setup'>('login')
   const [username, setUsername] = useState('')
   const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
-  const [localError, setLocalError] = useState<string | null>(null)
   const firstField = useRef<HTMLInputElement>(null)
+
+  const close = useEffectEvent(() => onClose())
 
   useEffect(() => {
     firstField.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [])
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    setLocalError(null)
+  const [localError, submit, busy] = useActionState(async () => {
     try {
       if (mode === 'login') {
         await onLogin(username, password)
@@ -37,10 +35,11 @@ export function SignInDialog({ error, busy, onLogin, onSetup, onClose }: SignInD
         await onSetup({ username, fullName, password })
       }
       onClose()
+      return null
     } catch (cause) {
-      setLocalError(cause instanceof Error ? cause.message : 'Unable to sign in.')
+      return cause instanceof Error ? cause.message : 'Unable to sign in.'
     }
-  }
+  }, null)
 
   return (
     <div className="shell-auth-scrim" onMouseDown={onClose}>
@@ -83,7 +82,7 @@ export function SignInDialog({ error, busy, onLogin, onSetup, onClose }: SignInD
           </button>
         </div>
 
-        <form onSubmit={submit}>
+        <form action={submit}>
           {mode === 'setup' ? (
             <label>
               <span>Full name</span>

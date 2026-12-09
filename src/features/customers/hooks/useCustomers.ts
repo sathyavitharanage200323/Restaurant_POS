@@ -1,47 +1,37 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { loadTables } from '../../tables/services/tablesApi'
 import type { CustomerRecord, ReservationRecord, TableOrderRecord } from '../../tables/types'
 
 export interface CustomerSummary extends CustomerRecord {
   reservationCount: number
-  orderCount: number
   lastActivityAt: string | null
   upcomingReservationCount: number
-}
-
-function latestIso(values: Array<string | null | undefined>): string | null {
-  let latest: string | null = null
-  for (const value of values) {
-    if (!value) continue
-    if (!latest || value > latest) latest = value
-  }
-  return latest
 }
 
 function buildSummaries(
   customers: CustomerRecord[],
   reservations: ReservationRecord[],
-  orders: TableOrderRecord[],
 ): CustomerSummary[] {
+  const stats = new Map<number, { count: number; upcoming: number; latest: string }>()
+  for (const { customerId, status, reservationAt } of reservations) {
+    const entry = stats.get(customerId) ?? { count: 0, upcoming: 0, latest: '' }
+    entry.count += 1
+    if (status === 'upcoming') entry.upcoming += 1
+    if (reservationAt > entry.latest) entry.latest = reservationAt
+    stats.set(customerId, entry)
+  }
+
   return customers
     .map((customer) => {
-      const customerReservations = reservations.filter((r) => r.customerId === customer.id)
-      const customerOrders = orders.filter((o) => o.customerId === customer.id)
-      const upcomingReservationCount = customerReservations.filter(
-        (r) => r.status === 'upcoming',
-      ).length
-      const lastActivityAt = latestIso([
-        ...customerReservations.map((r) => r.reservationAt),
-        ...customerOrders.map((o) => o.completedAt ?? o.createdAt),
-      ])
-
+      const entry = stats.get(customer.id)
+      const lastReservationAt = entry?.latest ?? ''
+      const lastOrderAt = customer.lastOrderAt ?? ''
       return {
         ...customer,
-        reservationCount: customerReservations.length,
-        orderCount: customerOrders.length,
-        upcomingReservationCount,
-        lastActivityAt,
+        reservationCount: entry?.count ?? 0,
+        upcomingReservationCount: entry?.upcoming ?? 0,
+        lastActivityAt: (lastReservationAt > lastOrderAt ? lastReservationAt : lastOrderAt) || null,
       }
     })
     .sort((a, b) => {
@@ -60,21 +50,27 @@ export function useCustomers(token: string | null) {
   const loading = loadedToken !== token
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(
-    () =>
-      loadTables(token)
-        .then((snapshot) => {
-          setCustomers(snapshot.customers)
-          setReservations(snapshot.reservations)
-          setOrders(snapshot.orders)
-          setError(null)
-        })
-        .catch((cause: unknown) => {
-          setError(cause instanceof Error ? cause.message : 'Unable to load customers.')
-        })
-        .finally(() => setLoadedToken(token)),
-    [token],
-  )
+  // Only the newest request may write state, so a slow old response cannot overwrite it.
+  const latestRequest = useRef(0)
+
+  const load = useCallback(() => {
+    const request = ++latestRequest.current
+    return loadTables(token).then(
+      (snapshot) => {
+        if (request !== latestRequest.current) return
+        setCustomers(snapshot.customers)
+        setReservations(snapshot.reservations)
+        setOrders(snapshot.orders)
+        setError(null)
+        setLoadedToken(token)
+      },
+      (cause: unknown) => {
+        if (request !== latestRequest.current) return
+        setError(cause instanceof Error ? cause.message : 'Unable to load customers.')
+        setLoadedToken(token)
+      },
+    )
+  }, [token])
 
   useEffect(() => {
     void load()
@@ -86,8 +82,8 @@ export function useCustomers(token: string | null) {
   }, [load])
 
   const summaries = useMemo(
-    () => buildSummaries(customers, reservations, orders),
-    [customers, reservations, orders],
+    () => buildSummaries(customers, reservations),
+    [customers, reservations],
   )
 
   return { customers: summaries, reservations, orders, loading, error, reload }

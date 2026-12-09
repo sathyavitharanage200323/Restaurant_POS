@@ -80,11 +80,11 @@ const EMPTY_SUMMARY: TablesSummary = {
 }
 
 const DEMO_CUSTOMERS: TablesSnapshot['customers'] = [
-  { id: 1, name: 'Nimal Perera', phone: '077-123-4567', email: 'nimal.perera@example.com', notes: 'Prefers window seating.' },
-  { id: 2, name: 'Kavindi Fernando', phone: '071-555-0182', email: 'kavindi.f@example.com', notes: 'Regular lunch customer.' },
-  { id: 3, name: 'Ruwan Silva', phone: '076-222-3344', email: null, notes: 'Allergic to peanuts.' },
-  { id: 4, name: 'Priya Wickramasinghe', phone: '075-888-9012', email: 'priya.w@example.com', notes: 'Birthday reservations; prefers quiet corner.' },
-  { id: 5, name: 'Sunil Jayawardena', phone: '070-444-7788', email: 'sunil.j@example.com', notes: null },
+  { id: 1, name: 'Nimal Perera', phone: '077-123-4567', email: 'nimal.perera@example.com', notes: 'Prefers window seating.', orderCount: 0, lastOrderAt: null },
+  { id: 2, name: 'Kavindi Fernando', phone: '071-555-0182', email: 'kavindi.f@example.com', notes: 'Regular lunch customer.', orderCount: 0, lastOrderAt: null },
+  { id: 3, name: 'Ruwan Silva', phone: '076-222-3344', email: null, notes: 'Allergic to peanuts.', orderCount: 0, lastOrderAt: null },
+  { id: 4, name: 'Priya Wickramasinghe', phone: '075-888-9012', email: 'priya.w@example.com', notes: 'Birthday reservations; prefers quiet corner.', orderCount: 0, lastOrderAt: null },
+  { id: 5, name: 'Sunil Jayawardena', phone: '070-444-7788', email: 'sunil.j@example.com', notes: null, orderCount: 0, lastOrderAt: null },
 ]
 
 const EMPTY_TABLES: TablesSnapshot = {

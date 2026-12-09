@@ -22,13 +22,8 @@ function subscribeToSystemTheme(onChange: () => void): () => void {
   }
 
   const query = window.matchMedia('(prefers-color-scheme: dark)')
-  if (typeof query.addEventListener === 'function') {
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }
-
-  query.addListener(onChange)
-  return () => query.removeListener(onChange)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
 }
 
 function getSystemThemeSnapshot(): Theme {

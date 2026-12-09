@@ -37,6 +37,8 @@ The renderer is sandboxed and never touches SQLite or Node. `docs/` describes th
 - Treat IPC arguments as `unknown` and validate them. Permission checks (`requirePermission`) happen in the main process; renderer gating is cosmetic.
 - Feature-flagged writes call `assertFeatureWritable()`; mutations call `recordAudit()`.
 - Database access goes through `sqliteAdapter`.
+- `datetime('now')` stores UTC without a zone marker; add `Z` when parsing it in the renderer.
+- The tables snapshot carries open orders plus recent history only (`RECENT_ORDERS` in `tables-shared.ts`). Use `readOrder(id)` for a specific order and `CustomerRecord.orderCount` / `lastOrderAt` for totals.
 
 **Migrations and seeds** (`database/migrations/`, `database/seeds/`) are applied in filename order at startup and recorded by filename, so editing an already-applied file has no effect on an existing database: add a new one. Seeds use `INSERT OR IGNORE`. `database/schema/` is reference only.
 

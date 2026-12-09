@@ -75,3 +75,5 @@ export function useDeviceStatus(settings: Record<string, unknown>) {
 
   return { kds, printer, checkKds, checkPrinter }
 }
+
+export type DeviceStatuses = ReturnType<typeof useDeviceStatus>

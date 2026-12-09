@@ -69,7 +69,8 @@ export function formatDateTime(value: string): string {
 
 export function formatElapsed(value: string | null): string {
   if (!value) return '—'
-  const started = new Date(value.replace(' ', 'T')).getTime()
+  // SQLite datetime('now') is UTC without a zone marker; read as local, Sri Lanka was 5h30m out.
+  const started = new Date(value.includes(' ') ? `${value.replace(' ', 'T')}Z` : value).getTime()
   if (Number.isNaN(started)) return '—'
   const minutes = Math.max(0, Math.floor((Date.now() - started) / 60000))
   if (minutes < 60) return `${minutes}m`

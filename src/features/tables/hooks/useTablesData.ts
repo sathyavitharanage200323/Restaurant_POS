@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { loadTables } from '../services/tablesApi'
 import type { TablesSnapshot } from '../types'
@@ -14,24 +14,29 @@ export function useTablesData(token: string | null) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    try {
-      const data = await loadTables(token)
-      setSnapshot(data)
-      setError(null)
-      return true
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Unable to load tables.'
-      setError(message)
-      return false
-    } finally {
-      setLoading(false)
-    }
+  // Only the newest request may write state, so a slow old response cannot overwrite it.
+  const latestRequest = useRef(0)
+
+  const load = useCallback(() => {
+    const request = ++latestRequest.current
+    return loadTables(token).then(
+      (data) => {
+        if (request !== latestRequest.current) return true
+        setSnapshot(data)
+        setError(null)
+        setLoading(false)
+        return true
+      },
+      (cause: unknown) => {
+        if (request !== latestRequest.current) return false
+        setError(cause instanceof Error ? cause.message : 'Unable to load tables.')
+        setLoading(false)
+        return false
+      },
+    )
   }, [token])
 
   useEffect(() => {
-    // Initial load is an external SQLite read; the async result drives the state update.
-    // eslint-disable-next-line react/set-state-in-effect
     void load()
   }, [load])
 

@@ -8,6 +8,7 @@ import './settings.css'
 interface SettingsPageProps {
   token: string | null
   identity: AuthIdentity | null
+  onSaved: (settings: Record<string, unknown>) => void
 }
 
 type SettingsMap = Record<string, unknown>
@@ -133,7 +134,7 @@ function asBool(value: unknown, fallback = false): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
-export function SettingsPage({ token, identity }: SettingsPageProps) {
+export function SettingsPage({ token, identity, onSaved }: SettingsPageProps) {
   const [settings, setSettings] = useState<SettingsMap>({})
   const [draft, setDraft] = useState<SettingsMap>({})
   const [loadedToken, setLoadedToken] = useState<string | null | undefined>(undefined)
@@ -145,19 +146,26 @@ export function SettingsPage({ token, identity }: SettingsPageProps) {
   const canManage = !!token && (identity?.permissions.includes('settings.manage') ?? false)
 
   useEffect(() => {
+    let active = true
     const request: Promise<SettingsMap> = token
       ? getElectronApi().settings.get(token).then(unwrap)
       : Promise.resolve({})
     void request
       .then((data) => {
+        if (!active) return
         setSettings(data)
         setDraft(data)
         setError(null)
+        setLoadedToken(token)
       })
       .catch((cause: unknown) => {
+        if (!active) return
         setError(cause instanceof Error ? cause.message : 'Unable to load settings.')
+        setLoadedToken(token)
       })
-      .finally(() => setLoadedToken(token))
+    return () => {
+      active = false
+    }
   }, [token])
 
   const dirtyKeys = useMemo(() => {
@@ -183,6 +191,7 @@ export function SettingsPage({ token, identity }: SettingsPageProps) {
       const updated = unwrap(result)
       setSettings(updated)
       setDraft(updated)
+      onSaved(updated)
       setNotice('Settings saved.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to save settings.')
