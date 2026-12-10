@@ -159,6 +159,16 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         implemented: false,
       },
       {
+        key: 'delivery-orders',
+        label: 'Delivery Orders',
+        path: '/delivery-orders',
+        icon: Truck,
+        featureKey: 'delivery_platforms',
+        permission: 'delivery_platforms.view',
+        view: 'orders',
+        implemented: true,
+      },
+      {
         key: 'takeaway',
         label: 'Takeaway / Delivery',
         path: '/takeaway',

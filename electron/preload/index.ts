@@ -227,6 +227,37 @@ contextBridge.exposeInMainWorld('electronAPI', {
     createSale: (token: string, input: unknown): Promise<IpcResult<unknown>> =>
       ipcRenderer.invoke('pos:createSale', token, input),
   },
+
+  delivery: {
+    selectPlatform: (): Promise<IpcResult<{ platforms: Array<{ key: string; name: string }> }>> =>
+      ipcRenderer.invoke('delivery:selectPlatform'),
+    receiveOrder: (
+      token: string,
+      platform: string,
+      externalOrderId: string,
+      orderData: unknown,
+    ): Promise<IpcResult<{ orderId: number; orderNo: string; platform: string; externalOrderId: string }>> =>
+      ipcRenderer.invoke('delivery:receiveOrder', token, { platform, externalOrderId, orderData }),
+    acceptOrder: (token: string, orderId: number): Promise<IpcResult<{ orderAccepted: boolean; kioskTicketSent: boolean; ticketId: number }>> =>
+      ipcRenderer.invoke('delivery:acceptOrder', token, orderId),
+    rejectOrder: (token: string, orderId: unknown, reason?: string) =>
+      ipcRenderer.invoke('delivery:rejectOrder', token, orderId, reason ?? ''),
+    getIncomingOrders: (token: string): Promise<IpcResult<{ incomingOrders: Array<{
+      id: number
+      orderNo: string
+      platform: string
+      externalOrderId: string
+      platformOrderTotal: number
+      platformPaymentStatus: string
+      status: string
+      createdAt: string
+      lines: { name: string; quantity: number }[]
+    }> }>> => ipcRenderer.invoke('delivery:getIncomingOrders', token),
+    getOrdersByPlatform: (token: string, platform: string) =>
+      ipcRenderer.invoke('delivery:getOrdersByPlatform', token, platform),
+    updateStatus: (token: string, orderId: number, newStatus: string) =>
+      ipcRenderer.invoke('delivery:updateStatus', token, { orderId, newStatus }),
+  },
 })
 
 // Keep a single erased type for renderer helpers that only need the customer shape.

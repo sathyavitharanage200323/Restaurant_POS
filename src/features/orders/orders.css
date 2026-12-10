@@ -480,6 +480,53 @@
   color: var(--danger);
 }
 
+ /* Delivery platform styles */
+.order-type-platform-badge {
+  marginLeft: 6px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  borderRadius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  fontSize: 7px;
+  fontWeight: 600;
+  whiteSpace: nowrap;
+}
+
+.order-type-platform-dropdown {
+  position: absolute;
+  marginTop: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  borderRadius: 8px;
+  padding: 6px 0;
+  minWidth: 120px;
+  zIndex: 100;
+}
+
+.order-type-platform-button {
+  width: 100%;
+  padding: 6px 12px;
+  background: transparent;
+  border: none;
+  text-align: left;
+  fontFamily: var(--font-body);
+  fontSize: 9px;
+  color: var(--text);
+  cursor: pointer;
+  borderRadius: 4px;
+}
+
+.order-type-platform-button:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.order-type-platform-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outlineOffset: 2px;
+}
+
 /* ---------------- Details ---------------- */
 
 .orders-details {

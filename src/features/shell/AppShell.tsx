@@ -24,8 +24,9 @@ const InventoryPage = lazy(() => import('../inventory/InventoryPage').then((m) =
 const OrdersPage = lazy(() => import('../orders/OrdersPage').then((m) => ({ default: m.OrdersPage })))
 const ProductsPage = lazy(() => import('../products/ProductsPage').then((m) => ({ default: m.ProductsPage })))
 const ReportsPage = lazy(() => import('../reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
-const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const TablesPage = lazy(() => import('../tables/TablesPage').then((m) => ({ default: m.TablesPage })))
+const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const DeliveryOrdersPage = lazy(() => import('../delivery/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 
 /** Screens that need a feature flag and a permission. */
 const GATES: Partial<Record<AppView, { feature: string; permission: string; label: string }>> = {
@@ -37,6 +38,7 @@ const GATES: Partial<Record<AppView, { feature: string; permission: string; labe
   inventory: { feature: 'inventory', permission: 'inventory.view', label: 'Inventory / Stock' },
   reports: { feature: 'reports_analytics', permission: 'reports.view', label: 'Reports & Analytics' },
   settings: { feature: 'settings', permission: 'settings.view', label: 'Settings' },
+  deliveryOrders: { feature: 'delivery_platforms', permission: 'delivery_platforms.view', label: 'Delivery Orders' },
 }
 
 /** Preview permissions used only when there is no authenticated session. */
@@ -213,6 +215,7 @@ export function AppShell() {
                 <Route path="/customers" element={customersPage} />
                 <Route path="/inventory" element={inventoryPage} />
                 <Route path="/reports" element={reportsPage} />
+                <Route path="/delivery-orders" element={null} />
                 <Route path="/settings" element={settingsPage} />
                 <Route path="/tables" element={tablesPage} />
                 <Route path="/tables/reservations" element={tablesPage} />

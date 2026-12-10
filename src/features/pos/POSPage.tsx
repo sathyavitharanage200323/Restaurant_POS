@@ -16,6 +16,8 @@ import {
   PaymentMethods,
   ProductGrid,
   QuickServe,
+  DeliveryPlatformSelector,
+  useDeliveryPlatformSelection,
 } from './components'
 import { CheckoutDialog, type CheckoutPayload } from './components/CheckoutDialog'
 import { RecallDialog } from './components/RecallDialog'
@@ -87,6 +89,7 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
   const recognitionRef = useRef<{ stop: () => void } | null>(null)
   const setOrderType = ui.setOrderType
   const addQuickServe = order.addQuickServe
+  const { selectedPlatform, isPlatformSelected } = useDeliveryPlatformSelection()
 
   const [heldOrders, setHeldOrders] = useState<HeldOrder[]>(readHeldOrders)
   const [recallOpen, setRecallOpen] = useState(false)
@@ -161,8 +164,7 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
     }
   }
 
-  // Unmount only. Depending on stopVoice ran this cleanup on every render and killed recognition.
-  useEffect(() => () => recognitionRef.current?.stop(), [])
+
 
   const holdCurrentOrder = (source: 'hold' | 'save') => {
     if (order.lines.length === 0) {
@@ -262,7 +264,13 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
         setOrderType('takeaway')
       } else if (event.key === 'F3') {
         event.preventDefault()
-        setOrderType('delivery')
+        // Show platform selection for delivery orders - open dialog
+        setShowDialog(true)
+        // Set a timeout to auto-select after brief delay, or user can choose
+        const timeoutId = window.setTimeout(() => {
+          setOrderType('delivery')
+        }, 1000)
+        return () => window.clearTimeout(timeoutId)
       } else if (event.key === 'F4') {
         event.preventDefault()
         setOrderType('express-bar')
@@ -284,7 +292,12 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
       <div className="pos-app">
         <header className="pos-command-header">
           <POSTopBar />
-          <OrderTypeSelector value={ui.orderType} onChange={ui.setOrderType} />
+          <OrderTypeSelector
+            value={ui.orderType}
+            onChange={ui.setOrderType}
+            onPlatformSelect={(platform) => selectPlatform(platform)}
+            selectedPlatform={selectedPlatform}
+          />
           <MenuSearch
             value={ui.search}
             onChange={ui.setSearch}
@@ -304,6 +317,7 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
             chips={FILTER_CHIPS}
             activeChip={ui.activeChip}
             onChipChange={ui.setActiveChip}
+            aria-label="Category filter"
           />
 
           <main className="pos-menu-pane">

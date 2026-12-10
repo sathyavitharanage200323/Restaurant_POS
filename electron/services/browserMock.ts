@@ -7,8 +7,10 @@
  * the desktop backend.
  */
 
+/** @format */
+
 import type { ElectronApi, AuthIdentity, IpcResult } from '../types/electron-api'
-import type { TablesSnapshot } from '../features/tables/types'
+import type { TablesSnapshot, TablesSummary } from '../features/tables/types'
 
 // ── Storage keys ────────────────────────────────────────────────────────────
 const USERS_KEY = 'mock_users'
@@ -56,8 +58,16 @@ function makeToken(): string {
   return `mock_${Date.now()}_${Math.random().toString(36).slice(2)}`
 }
 
+function ok<T>(data: T): IpcResult<T> {
+  return { ok: true, data }
+}
+
+function fail(error: string): IpcResult<never> {
+  return { ok: false, error }
+}
+
 // ── Empty tables snapshot ────────────────────────────────────────────────────
-const EMPTY_SUMMARY = {
+const EMPTY_SUMMARY: TablesSummary = {
   total: 0,
   available: 0,
   occupied: 0,
@@ -116,6 +126,7 @@ export const browserMock: ElectronApi = {
           'tables.manage',
           'tables.operate',
           'tables.assign_waiter',
+          'tables.modify_others',
           'reservations.manage',
           'billing.reopen',
           'billing.print',
@@ -130,6 +141,8 @@ export const browserMock: ElectronApi = {
           'users.manage',
           'settings.view',
           'features.manage',
+          'delivery_platforms.view',
+          'delivery_platforms.manage',
         ],
       }
       writeUsers([
@@ -242,6 +255,10 @@ export const browserMock: ElectronApi = {
         { key: 'inventory', name: 'Inventory', classification: 'OPTIONAL' as const, enabled: true, dependencies: [] },
         { key: 'reports_analytics', name: 'Reports & Analytics', classification: 'OPTIONAL' as const, enabled: true, dependencies: [] },
         { key: 'settings', name: 'Settings', classification: 'CORE' as const, enabled: true, dependencies: [] },
+        // Delivery platform features - enabled when feature flag is set
+        { key: 'delivery_platforms', name: 'Delivery Platforms', classification: 'CORE' as const, enabled: false, dependencies: [] },
+        { key: 'ubereats_integration', name: 'Uber Eats Integration', classification: 'OPTIONAL' as const, enabled: false, dependencies: ['delivery_platforms'] },
+        { key: 'pickme_integration', name: 'PickMe Food Integration', classification: 'OPTIONAL' as const, enabled: false, dependencies: ['delivery_platforms'] },
       ])
     },
     async listPresets() {
@@ -272,41 +289,6 @@ export const browserMock: ElectronApi = {
   audit: {
     async list() {
       return ok([])
-    },
-  },
-
-  barcode: {
-    async scan(token: string, barcode: string) {
-      return fail('Barcode scanning not supported in browser mode. Use the desktop app.')
-    },
-    async lookup(token: string, barcode: string) {
-      return ok({ ok: true, data: null, error: 'Barcode scanning available in desktop app only.' })
-    },
-  },
-
-  attendance: {
-    async clockIn(token: string, employeeId: string, outlet: string) {
-      return fail('Attendance not supported in browser mode.')
-    },
-    async clockOut(token: string, attendanceId: number) {
-      return fail('Attendance not supported in browser mode.')
-    },
-    async list(token: string, filters?: unknown) {
-      return ok([])
-    },
-  },
-
-  settings: {
-    async get() {
-      return ok({
-        'restaurant.name': 'LankaServe RMS',
-        'branch.name': 'Main Branch',
-        'terminal.id': 'TERM-01',
-        'localization.timezone': 'Asia/Colombo',
-      })
-    },
-    async update() {
-      return fail('Not supported in browser mode.')
     },
   },
 
@@ -342,7 +324,7 @@ export const browserMock: ElectronApi = {
       return fail('Not supported in browser mode.')
     },
     async saveLayout() {
-      return ok([]),
+      return ok([])
     },
     async createZone() {
       return fail('Not supported in browser mode.')
@@ -376,7 +358,6 @@ export const browserMock: ElectronApi = {
         return fail('Not supported in browser mode.')
       },
     },
-
     orders: {
       async open() {
         return fail('Not supported in browser mode.')
@@ -388,20 +369,19 @@ export const browserMock: ElectronApi = {
         return fail('Not supported in browser mode.')
       },
     },
-
-    transfer: {
+    async transfer() {
       return fail('Not supported in browser mode.')
     },
-    merge: {
+    async merge() {
       return fail('Not supported in browser mode.')
     },
-    splitBill: {
+    async splitBill() {
       return fail('Not supported in browser mode.')
     },
-    printBill: {
+    async printBill() {
       return fail('Not supported in browser mode.')
     },
-    unmerge: {
+    async unmerge() {
       return fail('Not supported in browser mode.')
     },
   },
@@ -441,16 +421,4 @@ export const browserMock: ElectronApi = {
       })
     },
   },
-}
-
-// Keep a single erased type for renderer helpers that only need the customer shape.
-export type { CustomerRecord }
-
-// ── The mock ─────────────────────────────────────────────────────────────────
-function ok<T>(data: T): IpcResult<T> {
-  return { ok: true, data }
-}
-
-function fail(error: string): IpcResult<never> {
-  return { ok: false, error }
 }
