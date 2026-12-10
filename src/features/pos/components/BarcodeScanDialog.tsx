@@ -97,7 +97,9 @@ export function BarcodeScanDialog({ open, onClose, onScanResult, initialBarcode 
           ) : null}
           <div className="pos-scan-input">
             <input
-              ref={el => (el && el.focus())}
+              ref={(el) => {
+                el?.focus()
+              }}
               pos-data="barcode"
               type="text"
               value={barcode}

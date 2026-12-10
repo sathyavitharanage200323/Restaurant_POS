@@ -38,7 +38,6 @@ const GATES: Partial<Record<AppView, { feature: string; permission: string; labe
   inventory: { feature: 'inventory', permission: 'inventory.view', label: 'Inventory / Stock' },
   reports: { feature: 'reports_analytics', permission: 'reports.view', label: 'Reports & Analytics' },
   settings: { feature: 'settings', permission: 'settings.view', label: 'Settings' },
-  deliveryOrders: { feature: 'delivery_platforms', permission: 'delivery_platforms.view', label: 'Delivery Orders' },
 }
 
 /** Preview permissions used only when there is no authenticated session. */
@@ -164,6 +163,10 @@ export function AppShell() {
   const inventoryPage = gated('inventory', <InventoryPage token={token} identity={identity} />)
   const reportsPage = gated('reports', <ReportsPage token={token} identity={identity} />)
   const settingsPage = gated('settings', <SettingsPage token={token} identity={identity} onSaved={applySettings} />)
+  const deliveryOrdersPage =
+    effectiveIsEnabled('delivery_platforms') && permissions.includes('delivery_platforms.view')
+      ? <DeliveryOrdersPage />
+      : comingSoonPage
 
   return (
     <div className={`shell-app${resolvedView === 'pos' ? ' has-pos-view' : ''}`}>
@@ -215,7 +218,7 @@ export function AppShell() {
                 <Route path="/customers" element={customersPage} />
                 <Route path="/inventory" element={inventoryPage} />
                 <Route path="/reports" element={reportsPage} />
-                <Route path="/delivery-orders" element={null} />
+                <Route path="/delivery-orders" element={deliveryOrdersPage} />
                 <Route path="/settings" element={settingsPage} />
                 <Route path="/tables" element={tablesPage} />
                 <Route path="/tables/reservations" element={tablesPage} />

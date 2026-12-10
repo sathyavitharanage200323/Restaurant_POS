@@ -6,6 +6,7 @@ import { formatLkr } from '../../utils/currency'
 import { settingString } from '../shell/hooks/useAppSettings'
 import type { DeviceStatuses } from '../shell/hooks/useDeviceStatus'
 import {
+  BillScanDialog,
   BillSummary,
   CategorySidebar,
   CurrentLedger,
@@ -14,9 +15,9 @@ import {
   POSStatusBar,
   POSTopBar,
   PaymentMethods,
+  PrintReceiptDialog,
   ProductGrid,
   QuickServe,
-  DeliveryPlatformSelector,
   useDeliveryPlatformSelection,
 } from './components'
 import { CheckoutDialog, type CheckoutPayload } from './components/CheckoutDialog'
@@ -27,6 +28,7 @@ import {
   QUICK_SERVE_ITEMS,
 } from './data/sampleData'
 import { filterProducts } from './filterProducts'
+import { archiveBill } from './bill-archive'
 import { usePosOrder } from './hooks/usePosOrder'
 import { usePosUi } from './hooks/usePosUi'
 import { useProductCatalog } from './hooks/useProductCatalog'
@@ -89,14 +91,20 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
   const recognitionRef = useRef<{ stop: () => void } | null>(null)
   const setOrderType = ui.setOrderType
   const addQuickServe = order.addQuickServe
-  const { selectedPlatform, isPlatformSelected } = useDeliveryPlatformSelection()
+  const { selectedPlatform, selectPlatform } = useDeliveryPlatformSelection()
 
   const [heldOrders, setHeldOrders] = useState<HeldOrder[]>(readHeldOrders)
   const [recallOpen, setRecallOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [completedSale, setCompletedSale] = useState<PosSaleRecord | null>(null)
+  const [printSale, setPrintSale] = useState<PosSaleRecord | null>(null)
+  const [printIsReprint, setPrintIsReprint] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const terminalId = settingString(settings, 'terminal.id', 'TERM-01')
+  const restaurantName = settingString(settings, 'restaurant.name', 'LankaServe RMS')
+  const branchName = settingString(settings, 'branch.name', 'Main Branch')
+  const thankYouMessage = settingString(settings, 'printer.receiptFooter', 'Thank you! Please come again.')
   const { kds, printer } = devices
 
   useEffect(() => {
@@ -241,6 +249,7 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
       })),
     })
     const sale = unwrap(result)
+    archiveBill(sale)
     setCompletedSale(sale)
     order.clearOrder()
     setCheckoutOpen(false)
@@ -264,13 +273,7 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
         setOrderType('takeaway')
       } else if (event.key === 'F3') {
         event.preventDefault()
-        // Show platform selection for delivery orders - open dialog
-        setShowDialog(true)
-        // Set a timeout to auto-select after brief delay, or user can choose
-        const timeoutId = window.setTimeout(() => {
-          setOrderType('delivery')
-        }, 1000)
-        return () => window.clearTimeout(timeoutId)
+        setOrderType('delivery')
       } else if (event.key === 'F4') {
         event.preventDefault()
         setOrderType('express-bar')
@@ -291,12 +294,12 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
     <div className="pos-shell">
       <div className="pos-app">
         <header className="pos-command-header">
-          <POSTopBar />
+          <POSTopBar onScanBill={() => setScanOpen(true)} />
           <OrderTypeSelector
             value={ui.orderType}
             onChange={ui.setOrderType}
             onPlatformSelect={(platform) => selectPlatform(platform)}
-            selectedPlatform={selectedPlatform}
+            selectedPlatform={selectedPlatform === 'pos' ? undefined : selectedPlatform}
           />
           <MenuSearch
             value={ui.search}
@@ -425,11 +428,37 @@ export function POSPage({ token = null, settings = {}, devices }: POSPageProps) 
                 </div>
               </div>
               <footer className="pos-dialog-footer">
-                <button type="button" className="pos-dialog-btn" onClick={() => window.print()}>Print</button>
-                <button type="button" className="pos-dialog-btn primary" onClick={() => setCompletedSale(null)}>New Order</button>
+                <button type="button" className="pos-dialog-btn" onClick={() => setCompletedSale(null)}>New Order</button>
+                <button type="button" className="pos-dialog-btn primary" onClick={() => {
+                  setPrintIsReprint(false)
+                  setPrintSale(completedSale)
+                }}>Print Receipt</button>
               </footer>
             </div>
           </div>
+        ) : null}
+
+        {printSale ? (
+          <PrintReceiptDialog
+            sale={printSale}
+            restaurantName={restaurantName}
+            branchName={branchName}
+            terminalId={terminalId}
+            thankYouMessage={thankYouMessage}
+            initialReprint={printIsReprint}
+            onClose={() => setPrintSale(null)}
+          />
+        ) : null}
+
+        {scanOpen ? (
+          <BillScanDialog
+            onClose={() => setScanOpen(false)}
+            onFound={(bill) => {
+              setScanOpen(false)
+              setPrintIsReprint(true)
+              setPrintSale(bill)
+            }}
+          />
         ) : null}
       </div>
     </div>

@@ -22,6 +22,7 @@ import {
 import { listAudit } from '../services/audit-service'
 import { assignRoleToUser, listPermissions, listRoles } from '../services/rbac-service'
 import { createPosSale } from '../services/pos-sales-service'
+import { sqliteAdapter } from '../services/database-adapter'
 import { getSettings, updateSettings } from '../services/settings-service'
 import { registerTablesIpcHandlers } from './tables-handlers'
 
@@ -227,7 +228,39 @@ export function registerIpcHandlers(): void {
     }),
   )
 
-  // ── Delivery Platform IPC Handlers ──────────────────────────────────────
+  // Receipt printing. `window.print()` hands a full Letter/A4 page to a 58mm or
+  // 80mm roll, so the driver shrinks the receipt to an unreadable sliver (which
+  // looks like a blank bill). Print through Chromium with an explicit thermal
+  // page size instead, and let the user pick the printer in the system dialog.
+  ipcMain.handle('printer:printReceipt', (event, input: unknown) =>
+    handleIpcAsync(async () => {
+      const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
+      const paperWidth = payload.paperWidth === '58' ? '58' : '80'
+      const widthMm = paperWidth === '58' ? 58 : 80
+      const requested = typeof payload.heightMm === 'number' && Number.isFinite(payload.heightMm)
+        ? payload.heightMm
+        : 200
+      const heightMm = Math.round(Math.min(1000, Math.max(40, requested)))
+
+      const outcome = await new Promise<{ printed: boolean; reason: string | null }>((resolve) => {
+        event.sender.print(
+          {
+            silent: false,
+            printBackground: true,
+            margins: { marginType: 'none' },
+            pageSize: { width: widthMm * 1000, height: heightMm * 1000 },
+          },
+          (success: boolean, failureReason: string) => {
+            resolve({ printed: success, reason: success ? null : failureReason || null })
+          },
+        )
+      })
+
+      return { ...outcome, paperWidth, heightMm }
+    }),
+  )
+
+  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Delivery Platform IPC Handlers ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 
   ipcMain.handle('delivery:selectPlatform', () => handleIpc(() => {
     // In a real implementation, this would show a dialog
@@ -243,7 +276,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('delivery:receiveOrder', (_event, token: unknown, input: unknown) =>
     handleIpcAsync(async () => {
       const actor = requirePermission(token, 'delivery_platforms.manage')
-      const payload = typeof input === 'object' && input !== null ? input : {}
+      const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, any>
 
       const platform = payload.platform ?? ''
       const externalOrderId = payload.externalOrderId ?? ''
@@ -449,7 +482,7 @@ export function registerIpcHandlers(): void {
         platform_payment_status: string
         status: string
         created_at: string
-        lines: { name: string; quantity: number }[]
+        lines: string
       }>(`
         SELECT o.id, o.order_no, o.platform, o.external_order_id,
                o.platform_order_total, o.platform_payment_status, o.status, o.created_at,
@@ -490,7 +523,7 @@ export function registerIpcHandlers(): void {
         platform_payment_status: string
         status: string
         created_at: string
-        lines: { name: string; quantity: number }[]
+        lines: string
       }>(`
         SELECT o.id, o.order_no, o.platform, o.external_order_id,
                o.platform_order_total, o.platform_payment_status, o.status, o.created_at,
@@ -518,7 +551,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('kds:sendOrder', (_event, token: unknown, input: unknown) =>
     handleIpcAsync(async () => {
       const actor = requirePermission(token, 'kitchen.view')
-      const payload = typeof input === 'object' && input !== null ? input : {}
+      const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, any>
       const orderId = payload.orderId ?? 0
       const platform = payload.platform ?? 'pos'
 
@@ -574,7 +607,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('delivery:updateStatus', (_event, token: unknown, input: unknown) =>
     handleIpcAsync(async () => {
       const actor = requirePermission(token, 'delivery_platforms.manage')
-      const payload = typeof input === 'object' && input !== null ? input : {}
+      const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, any>
       const orderId = payload.orderId ?? 0
       const newStatus = payload.status ?? ''
 
@@ -622,7 +655,7 @@ export function registerIpcHandlers(): void {
     }),
   )
 
-  // ── Uber Eats Webhook Endpoint ─────────────────────────────────────────
+  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Uber Eats Webhook Endpoint ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
   // Note: In production, this would be a dedicated HTTP route, not IPC.
   // For this integration, we use IPC with webhook verification.
   // The actual webhook receiver should be a POST endpoint at /api/delivery/webhook/ubereats
@@ -630,13 +663,13 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('delivery:webhook:ubereats', (_event, token: unknown, payload: unknown) =>
     handleIpcAsync(async () => {
       const actor = requirePermission(token, 'delivery_platforms.manage')
-      const webhookPayload = typeof payload === 'object' && payload !== null ? payload : {}
+      const webhookPayload = (typeof payload === 'object' && payload !== null ? payload : {}) as Record<string, any>
 
       // Uber Eats webhook verification
       const signature = webhookPayload?.['x-ubermarket-signature'] ?? ''
       const timestamp = webhookPayload?.['x-ubermarket-timestamp'] ?? ''
-      const orderId = webhookPayload?.?.order?.?.order_id ?? ''
-      const eventType = webhookPayload?.?.event_type ?? ''
+      const orderId = webhookPayload?.order?.order_id ?? ''
+      const eventType = webhookPayload?.event_type ?? ''
 
       if (!signature || !timestamp || !orderId || !eventType) {
         throw new Error('Invalid webhook payload: missing required fields.')
@@ -659,13 +692,14 @@ export function registerIpcHandlers(): void {
       // Process the order based on event type
       switch (eventType) {
         case 'order.created': {
-          const orderData = webhookPayload?.?.order ?? {}
+          const orderData = webhookPayload?.order ?? {}
 
           // Check for duplicate external order ID
           const existingOrder = sqliteAdapter.queryOne<{
             id: number
-          }>('SELECT id FROM table_orders WHERE external_order_id = ? AND platform = ?', [
-            orderData?.?.id ?? '',
+            order_no: string
+          }>('SELECT id, order_no FROM table_orders WHERE external_order_id = ? AND platform = ?', [
+            orderData?.id ?? '',
             'ubereats',
           ])
 
@@ -688,21 +722,21 @@ export function registerIpcHandlers(): void {
           // Create internal order from Uber Eats data
           const now = new Date()
           const orderNo = `UBE-${String(Date.now()).padStart(8, '0')}`
-          const subtotal = orderData?.?.subtotal ?? 0
-          const serviceCharge = orderData?.?.service_charge ?? 0
-          const taxAmount = orderData?.?.tax_amount ?? 0
-          const total = orderData?.?.total ?? 0
-          const deliveryFee = orderData?.?.delivery_fee ?? 0
-          const serviceFee = orderData?.?.service_fee ?? 0
-          const taxFee = orderData?.?.tax_amount ?? 0
+          const subtotal = orderData?.subtotal ?? 0
+          const serviceCharge = orderData?.service_charge ?? 0
+          const taxAmount = orderData?.tax_amount ?? 0
+          const total = orderData?.total ?? 0
+          const deliveryFee = orderData?.delivery_fee ?? 0
+          const serviceFee = orderData?.service_fee ?? 0
+          const taxFee = orderData?.tax_amount ?? 0
 
           // Map Uber Eats items to internal order lines
-          const lines = orderData?.?.items ?? []
+          const lines = orderData?.items ?? []
           const lineItems = lines.map((item: any) => ({
-            name: item?.?.name ?? 'Unknown item',
-            unitPrice: item?.?.price ?? 0,
-            quantity: item?.?.quantity ?? 1,
-            modifiers: item?.?.modifiers ?? [],
+            name: item?.name ?? 'Unknown item',
+            unitPrice: item?.price ?? 0,
+            quantity: item?.quantity ?? 1,
+            modifiers: item?.modifiers ?? [],
           }))
 
           const cashierName = actor.fullName || 'Uber Eats System'
@@ -721,7 +755,7 @@ export function registerIpcHandlers(): void {
               'new',
               actor.fullName || null,
               cashierName,
-              orderData?.?.external_id ?? '',
+              orderData?.external_id ?? '',
               total,
               'prepaid', // Uber Eats orders are prepaid
               'credit_card', // typical payment method
@@ -738,7 +772,7 @@ export function registerIpcHandlers(): void {
             `INSERT INTO delivery_webhook_events
               (platform, external_order_id, event_type, webhook_data, verification_status, processed)
              VALUES (?, ?, ?, ?, 'verified', 1)`,
-            ['ubereats', orderData?.?.id ?? orderId, eventType, JSON.stringify(webhookPayload)],
+            ['ubereats', orderData?.id ?? orderId, eventType, JSON.stringify(webhookPayload)],
           )
 
           // Store order lines
@@ -759,7 +793,7 @@ export function registerIpcHandlers(): void {
               orderAccepted: true,
               orderId: newOrderId,
               orderNo,
-              externalOrderId: orderData?.?.id ?? orderId,
+              externalOrderId: orderData?.id ?? orderId,
               platform: 'ubereats',
               total,
               status: 'new',
@@ -769,8 +803,8 @@ export function registerIpcHandlers(): void {
 
         case 'order.updated': {
           // Handle order updates (item modifications, status changes, etc.)
-          const orderData = webhookPayload?.?.order ?? {}
-          const externalId = orderData?.?.id ?? ''
+          const orderData = webhookPayload?.order ?? {}
+          const externalId = orderData?.id ?? ''
 
           // Update existing order
           const updateResult = sqliteAdapter.execute(
@@ -798,7 +832,7 @@ export function registerIpcHandlers(): void {
 
         case 'order.accepted': {
           // Order has been accepted by the restaurant
-          const externalId = webhookPayload?.?.order?.?.id ?? ''
+          const externalId = webhookPayload?.order?.id ?? ''
 
           // Update order status to preparing
           sqliteAdapter.execute(
@@ -833,7 +867,7 @@ export function registerIpcHandlers(): void {
 
         case 'order.rejected': {
           // Order has been rejected
-          const externalId = webhookPayload?.?.order?.?.id ?? ''
+          const externalId = webhookPayload?.order?.id ?? ''
 
           sqliteAdapter.execute(
             `UPDATE table_orders SET status = 'rejected', updated_at = datetime('now') WHERE external_order_id = ? AND platform = ?`,
@@ -851,7 +885,7 @@ export function registerIpcHandlers(): void {
 
         case 'order.cancelled': {
           // Order has been cancelled
-          const externalId = webhookPayload?.?.order?.?.id ?? ''
+          const externalId = webhookPayload?.order?.id ?? ''
 
           sqliteAdapter.execute(
             `UPDATE table_orders SET status = 'cancelled', payment_status = 'refunded', updated_at = datetime('now'), completed_at = datetime('now') WHERE external_order_id = ? AND platform = ?`,
@@ -869,8 +903,8 @@ export function registerIpcHandlers(): void {
 
         case 'payment.status': {
           // Payment status update
-          const externalId = webhookPayload?.?.order?.?.id ?? ''
-          const paymentStatus = webhookPayload?.?.payment_status ?? ''
+          const externalId = webhookPayload?.order?.id ?? ''
+          const paymentStatus = webhookPayload?.payment_status ?? ''
 
           sqliteAdapter.execute(
             `UPDATE table_orders SET platform_payment_status = ? WHERE external_order_id = ? AND platform = ?`,
@@ -901,7 +935,7 @@ export function registerIpcHandlers(): void {
     }),
   )
 
-  // ── API Credential Configuration ────────────────────────────────────────
+  // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ API Credential Configuration ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
   // 
   // To enable live Uber Eats/PickMe Food integrations, configure the following
   // environment variables in the Electron main process process.env:

@@ -3,6 +3,58 @@ import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import { requirePermission as requireContextPermission, type ActorContext } from './rbac-service'
 
+export interface PosSaleRecord {
+  id: number
+  receiptNo: string
+  barcode: string
+  orderType: string
+  paymentMethod: string
+  paymentStatus: string
+  subtotal: number
+  serviceCharge: number
+  taxAmount: number
+  discountAmount: number
+  total: number
+  tenderedAmount: number
+  changeAmount: number
+  paymentReference: string | null
+  terminalId: string | null
+  cashierName: string | null
+  createdAt: string
+  lines: Array<{
+    name: string
+    unitPrice: number
+    quantity: number
+    modifiers: string[]
+    lineTotal: number
+  }>
+}
+
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function asNumber(value: unknown, label: string): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(parsed)) {
+    throw new AppError('VALIDATION_ERROR', `${label} must be a number.`)
+  }
+  return parsed
+}
+
+function asString(value: unknown, label: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new AppError('VALIDATION_ERROR', `${label} is required.`)
+  }
+  return value.trim()
+}
+
+function makeReceiptNo(): string {
+  const now = new Date()
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+  return `POS-${stamp}-${String(now.getTime()).slice(-6)}`
+}
+
 export function makeBarcode(): string {
   const d = new Date()
   const y = d.getFullYear()
@@ -90,7 +142,10 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
   } while (!isBarcodeUnique(barcode) && attempts < maxAttempts)
 
   const receiptNo = makeReceiptNo()
-  const userRow = sqliteAdapter.queryOne('SELECT full_name, username FROM users WHERE id = ?', [actor.userId])
+  const userRow = sqliteAdapter.queryOne<{ full_name: string | null; username: string | null }>(
+    'SELECT full_name, username FROM users WHERE id = ?',
+    [actor.userId],
+  )
   const cashierName = userRow?.full_name ?? userRow?.username ?? null
 
   const sale = sqliteAdapter.transaction(() => {
@@ -117,6 +172,7 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
   return {
     id: sale,
     receiptNo,
+    barcode,
     orderType,
     paymentMethod,
     paymentStatus: 'paid',

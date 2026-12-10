@@ -228,6 +228,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('pos:createSale', token, input),
   },
 
+  printer: {
+    printReceipt: (input: {
+      paperWidth: '58' | '80'
+      heightMm: number
+    }): Promise<IpcResult<{ printed: boolean; reason: string | null; paperWidth: '58' | '80'; heightMm: number }>> =>
+      ipcRenderer.invoke('printer:printReceipt', input),
+  },
+
   delivery: {
     selectPlatform: (): Promise<IpcResult<{ platforms: Array<{ key: string; name: string }> }>> =>
       ipcRenderer.invoke('delivery:selectPlatform'),

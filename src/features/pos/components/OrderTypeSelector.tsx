@@ -1,11 +1,6 @@
 import { ORDER_TYPES } from '../data/sampleData'
 import type { OrderTypeKey } from '../types'
 
-interface PlatformOption {
-  key: 'ubereats' | 'pickme'
-  label: string
-}
-
 interface OrderTypeSelectorProps {
   value: OrderTypeKey
   onChange: (key: OrderTypeKey) => void

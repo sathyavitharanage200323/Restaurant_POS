@@ -3,14 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadTables } from '../../tables/services/tablesApi'
 import type { CustomerRecord, ReservationRecord, TableOrderRecord } from '../../tables/types'
 
-function parseUtc(iso: string): Date {
-  // Ensure dates from SQLite (datetime('now') without TZ) are treated as UTC
-  // SQLite stores: "2026-12-09 08:30:00" - must add Z to treat as UTC
-  // Also handle already-ISO strings with Z suffix
-  const normalized = iso.includes('T') ? iso : iso.replace(' ', 'T')
-  return new Date(normalized + (normalized.endsWith('Z') ? '' : 'Z'))
-}
-
 export interface CustomerSummary extends CustomerRecord {
   reservationCount: number
   lastActivityAt: string | null

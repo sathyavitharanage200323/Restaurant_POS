@@ -182,6 +182,8 @@ export function listAttendance(token: string, filters: unknown): AttendanceRecor
     late_arrival: number
     early_departure: number
     overtime_hours: number
+    created_at: string
+    updated_at: string
   }>(sql, params)
 
   return rows.map((row) => ({
@@ -197,5 +199,7 @@ export function listAttendance(token: string, filters: unknown): AttendanceRecor
     lateArrival: row.late_arrival === 1,
     earlyDeparture: row.early_departure === 1,
     overtimeHours: row.overtime_hours,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   }))
 }

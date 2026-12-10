@@ -144,7 +144,7 @@ async function main() {
     expectCode(() => features.setFeatureEnabled('taxes', false, owner), 'DEPENDENCY_BLOCKED')
     expectCode(() => features.setFeatureEnabled('auth', false, owner), 'CORE_FEATURE')
 
-    assert.equal(features.listPresets().length, 8)
+    assert.equal(features.listPresets().length, 9)
     const cafe = features.applyPreset('cafe', owner)
     assert.equal(cafe.find((feature) => feature.key === 'service_charge').enabled, true)
     assert.equal(cafe.find((feature) => feature.key === 'cash_rounding').enabled, false)

@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getElectronApi, unwrap } from '../../services/ipc'
 import type { IpcResult } from '../../types/electron-api'
-import { formatLkr } from '../../utils/currency'
 
 interface AttendanceRecord {
   id: number
@@ -45,7 +44,14 @@ interface EmployeeAttendanceHistory {
   totalHours: number
 }
 
-export function AttendancePage({ token = null, identity = null }: { token?: string; identity?: any }) {
+/** The attendance namespace is not typed on ElectronApi yet. */
+interface AttendanceApi {
+  attendance: {
+    list(token: string, filters: AttendanceFilters): Promise<IpcResult<AttendanceRecord[]>>
+  }
+}
+
+export function AttendancePage({ token = null }: { token?: string | null; identity?: unknown }) {
   const [filters, setFilters] = useState<AttendanceFilters>({})
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([])
   const [summary, setSummary] = useState<AttendanceSummary>({
@@ -63,7 +69,8 @@ export function AttendancePage({ token = null, identity = null }: { token?: stri
     setLoading(true)
     setError(null)
     try {
-      const result = await getElectronApi().attendance.list(token ?? '', filters)
+      const api = getElectronApi() as unknown as AttendanceApi
+      const result = await api.attendance.list(token ?? '', filters)
       const records = unwrap(result)
       setAttendanceRecords(records)
 
@@ -90,7 +97,7 @@ export function AttendancePage({ token = null, identity = null }: { token?: stri
           const key = r.employeeEmployeeId
           if (!acc[key]) {
             acc[key] = {
-              employeeId: r.employee_id,
+              employeeId: String(r.employeeId),
               employeeEmployeeId: r.employeeEmployeeId,
               fullName: r.employeeName,
               outlet: r.outlet,
@@ -139,6 +146,13 @@ export function AttendancePage({ token = null, identity = null }: { token?: stri
       <div className="page-header">
         <h1>Employee Attendance</h1>
         <div className="page-actions">
+          <button
+            className="btn btn-secondary"
+            onClick={handleApplyFilters}
+            title="Apply filters"
+          >
+            Apply
+          </button>
           <button
             className="btn btn-secondary"
             onClick={handleClearFilters}

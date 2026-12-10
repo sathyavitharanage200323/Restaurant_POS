@@ -4,13 +4,18 @@
 
 -- Add platform-related columns to table_orders
 ALTER TABLE table_orders ADD COLUMN platform TEXT NOT NULL DEFAULT 'pos' CHECK (platform IN ('ubereats', 'pickme', 'pos'));
-ALTER TABLE table_orders ADD COLUMN external_order_id TEXT UNIQUE;
+ALTER TABLE table_orders ADD COLUMN external_order_id TEXT;
 ALTER TABLE table_orders ADD COLUMN platform_order_total REAL NOT NULL DEFAULT 0 CHECK (platform_order_total >= 0);
 ALTER TABLE table_orders ADD COLUMN platform_payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK (platform_payment_status IN ('prepaid', 'unpaid', 'partially_paid', 'paid'));
 ALTER TABLE table_orders ADD COLUMN platform_payment_method TEXT;
 ALTER TABLE table_orders ADD COLUMN delivery_fee REAL NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0);
 ALTER TABLE table_orders ADD COLUMN service_fee REAL NOT NULL DEFAULT 0 CHECK (service_fee >= 0);
 ALTER TABLE table_orders ADD COLUMN tax_fee REAL NOT NULL DEFAULT 0 CHECK (tax_fee >= 0);
+
+-- One internal order per platform order id.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_table_orders_platform_external
+  ON table_orders(platform, external_order_id)
+  WHERE external_order_id IS NOT NULL;
 
 -- Create delivery_webhook_events table for durable webhook storage
 CREATE TABLE IF NOT EXISTS delivery_webhook_events (
