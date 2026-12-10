@@ -61,6 +61,7 @@ export interface BackupInfo {
 export interface PosSaleRecord {
   id: number
   receiptNo: string
+  barcode: string
   orderType: string
   paymentMethod: string
   paymentStatus: string
@@ -176,6 +177,12 @@ export interface ElectronApi {
   }
   pos: {
     createSale(token: string, input: unknown): Promise<IpcResult<PosSaleRecord>>
+  }
+  printer: {
+    printReceipt(input: {
+      paperWidth: '58' | '80'
+      heightMm: number
+    }): Promise<IpcResult<{ printed: boolean; reason: string | null; paperWidth: '58' | '80'; heightMm: number }>>
   }
 }
 

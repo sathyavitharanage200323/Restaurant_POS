@@ -378,6 +378,13 @@ export const browserMock: ElectronApi = {
     },
   },
 
+  printer: {
+    // Browser preview has no printer bridge; the dialog falls back to window.print().
+    async printReceipt(input: { paperWidth: '58' | '80'; heightMm: number }) {
+      return ok({ printed: false, reason: 'No printer bridge in browser mode.', paperWidth: input.paperWidth, heightMm: input.heightMm })
+    },
+  },
+
   pos: {
     async createSale(_token: string, input: unknown) {
       const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
@@ -386,9 +393,11 @@ export const browserMock: ElectronApi = {
       const tendered = typeof payload.tenderedAmount === 'number' ? payload.tenderedAmount : total
       const now = new Date()
       const receiptNo = `POS-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getTime()).slice(-6)}`
+      const barcode = `BILL-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getTime()).slice(-6)}${Math.floor(Math.random() * 9000) + 1000}`
       return ok({
         id: Date.now(),
         receiptNo,
+        barcode,
         orderType: String(payload.orderType ?? 'dine-in'),
         paymentMethod: String(payload.paymentMethod ?? 'cash'),
         paymentStatus: 'paid',

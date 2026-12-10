@@ -3,32 +3,10 @@ import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import { requirePermission as requireContextPermission, type ActorContext } from './rbac-service'
 
-export interface PosSaleLineInput {
-  productId?: string
-  name: string
-  unitPrice: number
-  quantity: number
-  modifiers?: string[]
-}
-
-export interface CreatePosSaleInput {
-  orderType: string
-  paymentMethod: 'cash' | 'lanka-qr' | 'card'
-  subtotal: number
-  serviceCharge: number
-  taxAmount: number
-  discountAmount: number
-  total: number
-  tenderedAmount?: number
-  paymentReference?: string
-  terminalId?: string
-  note?: string
-  lines: PosSaleLineInput[]
-}
-
 export interface PosSaleRecord {
   id: number
   receiptNo: string
+  barcode: string
   orderType: string
   paymentMethod: string
   paymentStatus: string
@@ -52,31 +30,45 @@ export interface PosSaleRecord {
   }>
 }
 
-function asString(value: unknown, field: string): string {
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function asNumber(value: unknown, label: string): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(parsed)) {
+    throw new AppError('VALIDATION_ERROR', `${label} must be a number.`)
+  }
+  return parsed
+}
+
+function asString(value: unknown, label: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new AppError('VALIDATION_ERROR', `${field} is required.`)
+    throw new AppError('VALIDATION_ERROR', `${label} is required.`)
   }
   return value.trim()
 }
 
-function asNumber(value: unknown, field: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new AppError('VALIDATION_ERROR', `${field} must be a valid number.`)
-  }
-  return value
-}
-
-function round2(n: number): number {
-  return Math.round((n + Number.EPSILON) * 100) / 100
-}
-
 function makeReceiptNo(): string {
+  const now = new Date()
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+  return `POS-${stamp}-${String(now.getTime()).slice(-6)}`
+}
+
+export function makeBarcode(): string {
   const d = new Date()
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
-  const rand = String(Math.floor(Math.random() * 10000)).padStart(4, '0')
-  return `POS-${y}${m}${day}-${Date.now().toString().slice(-5)}${rand.slice(0, 2)}`
+  const timestamp = String(d.getTime()).slice(-6)
+  const random = String(Math.floor(Math.random() * 9000) + 1000)
+  return 'BILL-' + y + m + day + '-' + timestamp + random
+}
+
+function isBarcodeUnique(barcode: string): boolean {
+  const existing = sqliteAdapter.queryOne('SELECT id FROM bill_barcodes WHERE barcode = ?', [barcode])
+  const existingSale = sqliteAdapter.queryOne('SELECT id FROM pos_sales WHERE barcode = ?', [barcode])
+  return !existing && !existingSale
 }
 
 export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRecord {
@@ -137,8 +129,20 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
     }
   })
 
+  // Generate a unique barcode
+  let barcode: string
+  let attempts = 0
+  const maxAttempts = 10
+  do {
+    barcode = makeBarcode()
+    attempts++
+    if (attempts >= maxAttempts) {
+      barcode = 'BILL-' + Date.now().toString(36).toUpperCase().slice(0, 8) + Math.random().toString(36).slice(2, 8).toUpperCase()
+    }
+  } while (!isBarcodeUnique(barcode) && attempts < maxAttempts)
+
   const receiptNo = makeReceiptNo()
-  const userRow = sqliteAdapter.queryOne<{ full_name: string | null; username: string }>(
+  const userRow = sqliteAdapter.queryOne<{ full_name: string | null; username: string | null }>(
     'SELECT full_name, username FROM users WHERE id = ?',
     [actor.userId],
   )
@@ -146,20 +150,13 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
 
   const sale = sqliteAdapter.transaction(() => {
     const inserted = sqliteAdapter.execute(
-      `INSERT INTO pos_sales (
-        receipt_no, order_type, payment_method, payment_status, subtotal, service_charge,
-        tax_amount, discount_amount, total, tendered_amount, change_amount, payment_reference,
-        terminal_id, cashier_user_id, cashier_name, note
-      ) VALUES (?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [receiptNo, orderType, paymentMethod, subtotal, serviceCharge, taxAmount, discountAmount, total, tenderedAmount, changeAmount, paymentReference, terminalId, actor.userId ?? null, cashierName, note],
+      'INSERT INTO pos_sales (receipt_no, order_type, payment_method, payment_status, subtotal, service_charge, tax_amount, discount_amount, total, tendered_amount, change_amount, payment_reference, terminal_id, cashier_user_id, cashier_name, note, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [receiptNo, orderType, paymentMethod, 'paid', subtotal, serviceCharge, taxAmount, discountAmount, total, tenderedAmount, changeAmount, paymentReference, terminalId, actor.userId ?? null, cashierName, note, barcode],
     )
     const saleId = Number(inserted.lastInsertRowid)
+    sqliteAdapter.execute('INSERT INTO bill_barcodes (sale_id, barcode) VALUES (?, ?)', [saleId, barcode])
     for (const line of lines) {
-      sqliteAdapter.execute(
-        `INSERT INTO pos_sale_lines (sale_id, product_id, name, unit_price, quantity, modifiers_json, line_total, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [saleId, line.productId, line.name, line.unitPrice, line.quantity, JSON.stringify(line.modifiers), line.lineTotal, line.sortOrder],
-      )
+      sqliteAdapter.execute('INSERT INTO pos_sale_lines (sale_id, product_id, name, unit_price, quantity, modifiers_json, line_total, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [saleId, line.productId, line.name, line.unitPrice, line.quantity, JSON.stringify(line.modifiers), line.lineTotal, line.sortOrder])
     }
     return saleId
   })
@@ -169,12 +166,13 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
     action: 'pos.sale.completed',
     module: 'pos',
     recordRef: String(sale),
-    after: { receiptNo, total, paymentMethod },
+    after: { receiptNo, total, paymentMethod, barcode },
   })
 
   return {
     id: sale,
     receiptNo,
+    barcode,
     orderType,
     paymentMethod,
     paymentStatus: 'paid',

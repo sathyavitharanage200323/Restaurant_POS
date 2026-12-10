@@ -1,4 +1,4 @@
-export type OrderTypeKey = 'dine-in' | 'takeaway' | 'delivery' | 'express-bar'
+﻿export type OrderTypeKey = 'dine-in' | 'takeaway' | 'delivery' | 'express-bar'
 
 export type PaymentMethodKey = 'cash' | 'lanka-qr' | 'card'
 
@@ -74,3 +74,4 @@ export interface HeldOrder {
   lines: OrderLine[]
   createdAt: string
 }
+

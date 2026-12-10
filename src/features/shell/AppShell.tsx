@@ -24,8 +24,9 @@ const InventoryPage = lazy(() => import('../inventory/InventoryPage').then((m) =
 const OrdersPage = lazy(() => import('../orders/OrdersPage').then((m) => ({ default: m.OrdersPage })))
 const ProductsPage = lazy(() => import('../products/ProductsPage').then((m) => ({ default: m.ProductsPage })))
 const ReportsPage = lazy(() => import('../reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
-const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const TablesPage = lazy(() => import('../tables/TablesPage').then((m) => ({ default: m.TablesPage })))
+const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const DeliveryOrdersPage = lazy(() => import('../delivery/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 
 /** Screens that need a feature flag and a permission. */
 const GATES: Partial<Record<AppView, { feature: string; permission: string; label: string }>> = {
@@ -162,6 +163,10 @@ export function AppShell() {
   const inventoryPage = gated('inventory', <InventoryPage token={token} identity={identity} />)
   const reportsPage = gated('reports', <ReportsPage token={token} identity={identity} />)
   const settingsPage = gated('settings', <SettingsPage token={token} identity={identity} onSaved={applySettings} />)
+  const deliveryOrdersPage =
+    effectiveIsEnabled('delivery_platforms') && permissions.includes('delivery_platforms.view')
+      ? <DeliveryOrdersPage />
+      : comingSoonPage
 
   return (
     <div className={`shell-app${resolvedView === 'pos' ? ' has-pos-view' : ''}`}>
@@ -213,6 +218,7 @@ export function AppShell() {
                 <Route path="/customers" element={customersPage} />
                 <Route path="/inventory" element={inventoryPage} />
                 <Route path="/reports" element={reportsPage} />
+                <Route path="/delivery-orders" element={deliveryOrdersPage} />
                 <Route path="/settings" element={settingsPage} />
                 <Route path="/tables" element={tablesPage} />
                 <Route path="/tables/reservations" element={tablesPage} />

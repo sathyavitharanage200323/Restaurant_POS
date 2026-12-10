@@ -33,9 +33,17 @@ function formatLkr(amount: number): string {
   return `LKR ${amount.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
 }
 
+function parseUtc(iso: string): Date {
+  // Ensure dates from SQLite (datetime('now') without TZ) are treated as UTC
+  // SQLite stores: "2026-12-09 08:30:00" - must add Z to treat as UTC
+  // Also handle already-ISO strings with Z suffix
+  const normalized = iso.includes('T') ? iso : iso.replace(' ', 'T')
+  return new Date(normalized + (normalized.endsWith('Z') ? '' : 'Z'))
+}
+
 function inRange(iso: string, range: RangeKey): boolean {
   if (range === 'all') return true
-  const t = new Date(iso).getTime()
+  const t = parseUtc(iso).getTime()
   if (Number.isNaN(t)) return true
   const now = Date.now()
   const days = range === 'today' ? 1 : range === '7d' ? 7 : 30
