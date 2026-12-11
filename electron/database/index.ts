@@ -4,6 +4,7 @@ import Database from 'better-sqlite3'
 
 const MIGRATIONS_DIR = path.join(__dirname, '../../database/migrations')
 const SEEDS_DIR = path.join(__dirname, '../../database/seeds')
+const DEMO_SEEDS_DIR = path.join(__dirname, '../../database/seeds-demo')
 
 let connection: Database.Database | null = null
 let activeDbPath: string | null = null
@@ -30,6 +31,9 @@ export function openDatabase(dbPath: string): Database.Database {
   connection = new Database(dbPath)
   activeDbPath = dbPath
   connection.pragma('journal_mode = WAL')
+  // FULL fsyncs on commit so a power cut cannot lose the last few sales.
+  // Reads back as 2; the SQLite default is 1 (NORMAL).
+  connection.pragma('synchronous = FULL')
   connection.pragma('foreign_keys = ON')
   return connection
 }
@@ -82,7 +86,37 @@ export function runMigrations(db: Database.Database = getDatabase()): string[] {
   return pending
 }
 
-export function runSeeds(db: Database.Database = getDatabase()): number {
+export interface SeedOptions {
+  /**
+   * Apply the demo folder as well. Packaged installs must never pass true:
+   * fake customers and orders would sync to head office as real sales.
+   */
+  includeDemo?: boolean
+}
+
+function tableExists(db: Database.Database, name: string): boolean {
+  return Boolean(
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name),
+  )
+}
+
+/**
+ * A demo seed must never be added to a database that already holds business
+ * records. Existing installs predate the seeds-demo split, so they are marked
+ * as applied instead of being given duplicate fake rows.
+ */
+function canApplyDemoSeeds(db: Database.Database): boolean {
+  if (!tableExists(db, 'customers')) {
+    return true
+  }
+  const row = db.prepare('SELECT COUNT(*) AS count FROM customers').get() as { count: number }
+  return row.count === 0
+}
+
+export function runSeeds(
+  db: Database.Database = getDatabase(),
+  options: SeedOptions = {},
+): number {
   db.exec(`CREATE TABLE IF NOT EXISTS seed_history (
     name TEXT PRIMARY KEY,
     applied_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -95,13 +129,26 @@ export function runSeeds(db: Database.Database = getDatabase()): number {
   )
 
   let appliedCount = 0
-  for (const file of sqlFiles(SEEDS_DIR)) {
-    if (alreadyApplied.has(file)) {
-      continue
+
+  function applyFolder(dir: string, run: boolean): void {
+    for (const file of sqlFiles(dir)) {
+      if (alreadyApplied.has(file)) {
+        continue
+      }
+      if (run) {
+        db.exec(readSql(dir, file))
+        appliedCount += 1
+      }
+      db.prepare('INSERT INTO seed_history (name) VALUES (?)').run(file)
+      alreadyApplied.add(file)
     }
-    db.exec(readSql(SEEDS_DIR, file))
-    db.prepare('INSERT INTO seed_history (name) VALUES (?)').run(file)
-    appliedCount += 1
   }
+
+  applyFolder(SEEDS_DIR, true)
+
+  if (options.includeDemo && fs.existsSync(DEMO_SEEDS_DIR)) {
+    applyFolder(DEMO_SEEDS_DIR, canApplyDemoSeeds(db))
+  }
+
   return appliedCount
 }

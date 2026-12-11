@@ -50,14 +50,27 @@ export function formatCurrency(value: number): string {
   })}`
 }
 
+// SQLite writes datetime('now') as "2026-01-31 10:20:30" in UTC with no zone
+// marker, so the screen used to read it as local time and showed clocks 5h30m
+// out in Sri Lanka. A bare database timestamp is UTC; anything else (ISO with Z
+// or an offset) is already unambiguous and left alone.
+const DB_TIMESTAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
+
+export function parseDbTime(value: string): Date {
+  if (DB_TIMESTAMP.test(value)) {
+    return new Date(`${value.replace(' ', 'T')}Z`)
+  }
+  return new Date(value)
+}
+
 export function formatTime(value: string): string {
-  const date = new Date(value.replace(' ', 'T'))
+  const date = parseDbTime(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
 export function formatDateTime(value: string): string {
-  const date = new Date(value.replace(' ', 'T'))
+  const date = parseDbTime(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString('en-GB', {
     day: '2-digit',
@@ -69,8 +82,7 @@ export function formatDateTime(value: string): string {
 
 export function formatElapsed(value: string | null): string {
   if (!value) return '—'
-  // SQLite datetime('now') is UTC without a zone marker; read as local, Sri Lanka was 5h30m out.
-  const started = new Date(value.includes(' ') ? `${value.replace(' ', 'T')}Z` : value).getTime()
+  const started = parseDbTime(value).getTime()
   if (Number.isNaN(started)) return '—'
   const minutes = Math.max(0, Math.floor((Date.now() - started) / 60000))
   if (minutes < 60) return `${minutes}m`

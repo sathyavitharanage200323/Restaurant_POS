@@ -4,6 +4,11 @@ import path from 'node:path'
 import { closeDatabase, openDatabase, runMigrations, runSeeds } from '../database/index'
 import { registerIpcHandlers } from '../ipc/index'
 
+// The name decides the userData folder, which holds the database. It must be
+// set before anything reads app.getPath('userData').
+const APP_NAME = 'LankaServe RMS'
+app.setName(APP_NAME)
+
 const DEV_URL = process.env.ELECTRON_START_URL ?? 'http://localhost:5173'
 const isDev = !app.isPackaged
 const APP_ICON = path.join(__dirname, '../..', isDev ? 'public' : 'dist', 'icon.png')
@@ -12,7 +17,7 @@ function initializeDatabase(): void {
   const dbPath = path.join(app.getPath('userData'), 'restaurant_pos.db')
   const db = openDatabase(dbPath)
   runMigrations(db)
-  runSeeds(db)
+  runSeeds(db, { includeDemo: !app.isPackaged })
 }
 
 function createWindow(): void {

@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   'restaurant.name': 'My Restaurant',
   'restaurant.details': {},
   'branch.name': 'Main Branch',
+  'branch.code': 'BR1',
   'terminal.id': 'TERM-01',
   'localization.language': 'en',
   'localization.currency': 'LKR',
@@ -78,6 +79,14 @@ function validate(key: string, value: unknown): void {
     case 'printer.receiptName':
       if (typeof value !== 'string') {
         throw new AppError('VALIDATION_ERROR', 'This setting must be text.')
+      }
+      break
+    case 'branch.code':
+      if (typeof value !== 'string' || !/^[A-Za-z0-9]{2,8}$/.test(value.trim())) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          'Branch code must be 2 to 8 letters or digits, for example BR1.',
+        )
       }
       break
     case 'restaurant.details':

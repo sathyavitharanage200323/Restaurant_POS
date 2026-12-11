@@ -20,6 +20,7 @@ import {
   setFeatureEnabled,
 } from '../services/feature-service'
 import { listAudit } from '../services/audit-service'
+import { toCents, toRupees } from '../services/money'
 import { assignRoleToUser, listPermissions, listRoles } from '../services/rbac-service'
 import { createPosSale } from '../services/pos-sales-service'
 import { sqliteAdapter } from '../services/database-adapter'
@@ -341,24 +342,24 @@ export function registerIpcHandlers(): void {
       const inserted = sqliteAdapter.execute(
         `INSERT INTO table_orders
           (order_no, table_id, customer_id, reservation_id, order_type, status, payment_status,
-           payment_method, cashier_name, note, platform, external_order_id, platform_order_total,
-           platform_payment_status, platform_payment_method, delivery_fee, service_fee, tax_fee)
-         VALUES (?, ?, ?, ?, 'delivery', 'new', 'unpaid', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           payment_method, cashier_name, note, platform, external_order_id, platform_order_total_cents,
+           platform_payment_status, platform_payment_method, delivery_fee_cents, service_fee_cents, tax_fee_cents)
+         VALUES (?, ?, ?, ?, 'delivery', 'new', 'unpaid', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           orderNo,
           null, // no table
           null, // no customer reservation
           null,
-          'new',
           cashierName,
+          orderData.note ?? null,
           platform,
           externalOrderId,
-          orderData.platform_order_total ?? 0,
+          toCents(orderData.platform_order_total ?? 0),
           orderData.platform_payment_status ?? 'unpaid',
           orderData.platform_payment_method ?? null,
-          orderData.delivery_fee ?? 0,
-          orderData.service_fee ?? 0,
-          orderData.tax_fee ?? 0,
+          toCents(orderData.delivery_fee ?? 0),
+          toCents(orderData.service_fee ?? 0),
+          toCents(orderData.tax_fee ?? 0),
         ],
       )
 
@@ -384,7 +385,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('delivery:acceptOrder', (_event, token: unknown, orderId: unknown) =>
     handleIpcAsync(async () => {
-      const actor = requirePermission(token, 'delivery_platforms.manage')
+      requirePermission(token, 'delivery_platforms.manage')
       const orderIdNum = typeof orderId === 'number' ? orderId : integer(orderId, 'Order id')
 
       // Get the order details
@@ -394,8 +395,8 @@ export function registerIpcHandlers(): void {
         external_order_id: string
         status: string
         platform_payment_status: string
-        platform_order_total: number
-      }>('SELECT id, platform, external_order_id, status, platform_payment_status, platform_order_total FROM table_orders WHERE id = ?', [orderIdNum])
+        platform_order_total_cents: number
+      }>('SELECT id, platform, external_order_id, status, platform_payment_status, platform_order_total_cents FROM table_orders WHERE id = ?', [orderIdNum])
 
       if (!order) {
         throw new Error('Order not found.')
@@ -430,7 +431,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('delivery:rejectOrder', (_event, token: unknown, orderId: unknown, reason?: unknown) =>
     handleIpcAsync(async () => {
-      const actor = requirePermission(token, 'delivery_platforms.manage')
+      requirePermission(token, 'delivery_platforms.manage')
       const orderIdNum = typeof orderId === 'number' ? orderId : integer(orderId, 'Order id')
       const rejectReason = reason ? String(reason) : null
 
@@ -471,21 +472,21 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('delivery:getIncomingOrders', (_event, token: unknown) =>
     handleIpc(() => {
-      const actor = requirePermission(token, 'delivery_platforms.view')
+      requirePermission(token, 'delivery_platforms.view')
 
       const orders = sqliteAdapter.query<{
         id: number
         order_no: string
         platform: string
         external_order_id: string
-        platform_order_total: number
+        platform_order_total_cents: number
         platform_payment_status: string
         status: string
         created_at: string
         lines: string
       }>(`
         SELECT o.id, o.order_no, o.platform, o.external_order_id,
-               o.platform_order_total, o.platform_payment_status, o.status, o.created_at,
+               o.platform_order_total_cents, o.platform_payment_status, o.status, o.created_at,
                json_group_array(json_object('name', ol.name, 'quantity', ol.quantity)) as lines
         FROM table_orders o
         LEFT JOIN order_lines ol ON o.id = ol.order_id
@@ -498,7 +499,7 @@ export function registerIpcHandlers(): void {
         orderNo: row.order_no,
         platform: row.platform,
         externalOrderId: row.external_order_id,
-        platformOrderTotal: row.platform_order_total,
+        platformOrderTotal: toRupees(row.platform_order_total_cents),
         platformPaymentStatus: row.platform_payment_status,
         status: row.status,
         createdAt: row.created_at,
@@ -511,7 +512,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('delivery:getOrdersByPlatform', (_event, token: unknown, platform: unknown) =>
     handleIpc(() => {
-      const actor = requirePermission(token, 'delivery_platforms.view')
+      requirePermission(token, 'delivery_platforms.view')
       const platformKey = String(platform)
 
       const orders = sqliteAdapter.query<{
@@ -519,14 +520,14 @@ export function registerIpcHandlers(): void {
         order_no: string
         platform: string
         external_order_id: string
-        platform_order_total: number
+        platform_order_total_cents: number
         platform_payment_status: string
         status: string
         created_at: string
         lines: string
       }>(`
         SELECT o.id, o.order_no, o.platform, o.external_order_id,
-               o.platform_order_total, o.platform_payment_status, o.status, o.created_at,
+               o.platform_order_total_cents, o.platform_payment_status, o.status, o.created_at,
                json_group_array(json_object('name', ol.name, 'quantity', ol.quantity)) as lines
         FROM table_orders o
         LEFT JOIN order_lines ol ON o.id = ol.order_id
@@ -537,7 +538,7 @@ export function registerIpcHandlers(): void {
         orderNo: row.order_no,
         platform: row.platform,
         externalOrderId: row.external_order_id,
-        platformOrderTotal: row.platform_order_total,
+        platformOrderTotal: toRupees(row.platform_order_total_cents),
         platformPaymentStatus: row.platform_payment_status,
         status: row.status,
         createdAt: row.created_at,
@@ -550,10 +551,9 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('kds:sendOrder', (_event, token: unknown, input: unknown) =>
     handleIpcAsync(async () => {
-      const actor = requirePermission(token, 'kitchen.view')
+      requirePermission(token, 'kitchen.view')
       const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, any>
       const orderId = payload.orderId ?? 0
-      const platform = payload.platform ?? 'pos'
 
       // Get order details
       const order = sqliteAdapter.queryOne<{
@@ -562,9 +562,9 @@ export function registerIpcHandlers(): void {
         platform: string
         external_order_id: string
         status: string
-        platform_order_total: number
+        platform_order_total_cents: number
         platform_payment_status: string
-      }>('SELECT id, order_no, platform, external_order_id, status, platform_order_total, platform_payment_status FROM table_orders WHERE id = ?', [orderId])
+      }>('SELECT id, order_no, platform, external_order_id, status, platform_order_total_cents, platform_payment_status FROM table_orders WHERE id = ?', [orderId])
 
       if (!order) {
         throw new Error('Order not found.')
@@ -573,10 +573,10 @@ export function registerIpcHandlers(): void {
       // Build KDS ticket
       const lines = sqliteAdapter.query<{
         name: string
-        unit_price: number
+        unit_price_cents: number
         quantity: number
         modifier: string | null
-      }>('SELECT name, unit_price, quantity, modifier FROM order_lines WHERE order_id = ?', [orderId])
+      }>('SELECT name, unit_price_cents, quantity, modifier FROM order_lines WHERE order_id = ?', [orderId])
 
       const ticketId = Date.now() // In production, use proper ticket generation
 
@@ -595,9 +595,9 @@ export function registerIpcHandlers(): void {
             name: line.name,
             quantity: line.quantity,
             modifier: line.modifier,
-            price: line.unit_price,
+            price: toRupees(line.unit_price_cents),
           })),
-          total: order.platform_order_total,
+          total: toRupees(order.platform_order_total_cents),
           receivedAt: new Date().toISOString(),
         },
       }
@@ -606,10 +606,10 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('delivery:updateStatus', (_event, token: unknown, input: unknown) =>
     handleIpcAsync(async () => {
-      const actor = requirePermission(token, 'delivery_platforms.manage')
+      requirePermission(token, 'delivery_platforms.manage')
       const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, any>
       const orderId = payload.orderId ?? 0
-      const newStatus = payload.status ?? ''
+      const newStatus = payload.newStatus ?? payload.status ?? ''
 
       if (!orderId || !newStatus) {
         throw new Error('Order ID and status are required.')
@@ -720,11 +720,7 @@ export function registerIpcHandlers(): void {
           }
 
           // Create internal order from Uber Eats data
-          const now = new Date()
           const orderNo = `UBE-${String(Date.now()).padStart(8, '0')}`
-          const subtotal = orderData?.subtotal ?? 0
-          const serviceCharge = orderData?.service_charge ?? 0
-          const taxAmount = orderData?.tax_amount ?? 0
           const total = orderData?.total ?? 0
           const deliveryFee = orderData?.delivery_fee ?? 0
           const serviceFee = orderData?.service_fee ?? 0
@@ -744,24 +740,24 @@ export function registerIpcHandlers(): void {
           const inserted = sqliteAdapter.execute(
             `INSERT INTO table_orders
               (order_no, table_id, customer_id, reservation_id, order_type, status, payment_status,
-               payment_method, cashier_name, note, platform, external_order_id, platform_order_total,
-               platform_payment_status, platform_payment_method, delivery_fee, service_fee, tax_fee)
-             VALUES (?, ?, ?, ?, 'delivery', 'new', 'unpaid', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               payment_method, cashier_name, note, platform, external_order_id, platform_order_total_cents,
+               platform_payment_status, platform_payment_method, delivery_fee_cents, service_fee_cents, tax_fee_cents)
+             VALUES (?, ?, ?, ?, 'delivery', 'new', 'unpaid', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               orderNo,
               null, // no table
               null, // no customer reservation
               null,
-              'new',
-              actor.fullName || null,
               cashierName,
+              orderData?.note ?? null,
+              'ubereats',
               orderData?.external_id ?? '',
-              total,
+              toCents(total),
               'prepaid', // Uber Eats orders are prepaid
               'credit_card', // typical payment method
-              deliveryFee,
-              serviceFee,
-              taxFee,
+              toCents(deliveryFee),
+              toCents(serviceFee),
+              toCents(taxFee),
             ],
           )
 
@@ -780,9 +776,9 @@ export function registerIpcHandlers(): void {
             const line = lineItems[i]
             sqliteAdapter.execute(
               `INSERT INTO order_lines
-                (order_id, name, unit_price, quantity, modifier, image_ref, sort_order)
+                (order_id, name, unit_price_cents, quantity, modifier, image_ref, sort_order)
                VALUES (?, ?, ?, ?, ?, ?, ?)`,
-              [newOrderId, line.name, line.unitPrice, line.quantity, 
+              [newOrderId, line.name, toCents(line.unitPrice), line.quantity, 
                line.modifiers?.join(', ') ?? null, null, i],
             )
           }
@@ -807,7 +803,7 @@ export function registerIpcHandlers(): void {
           const externalId = orderData?.id ?? ''
 
           // Update existing order
-          const updateResult = sqliteAdapter.execute(
+          sqliteAdapter.execute(
             `UPDATE table_orders SET updated_at = datetime('now') WHERE external_order_id = ? AND platform = ?`,
             [externalId, 'ubereats'],
           )
@@ -842,10 +838,6 @@ export function registerIpcHandlers(): void {
 
           // Send to KDS
           try {
-            const kdsResult = sqliteAdapter.execute(
-              `SELECT id FROM table_orders WHERE external_order_id = ? AND platform = ?`,
-              [externalId, 'ubereats'],
-            )
             return {
               ok: true,
               data: {
@@ -974,7 +966,7 @@ export function registerIpcHandlers(): void {
   async function verifyUberEatsWebhookSignature(
     payload: unknown,
     signature: string,
-    timestamp: string,
+    _timestamp: string,
   ): Promise<boolean> {
     // Retrieve shared secret from environment
     const secret = process.env.UBER_EATS_WEBHOOK_SECRET ?? ''
@@ -1013,39 +1005,9 @@ export function registerIpcHandlers(): void {
     return formatValid
   }
 
-  // Helper function for PickMe Food webhook signature verification
-  // Same pattern as Uber Eats - configure PICKME_WEBHOOK_SECRET env var
-  async function verifyPickMeWebhookSignature(
-    payload: unknown,
-    signature: string,
-    timestamp: string,
-  ): Promise<boolean> {
-    // Retrieve shared secret from environment
-    const secret = process.env.PICKME_WEBHOOK_SECRET ?? ''
-
-    if (!secret) {
-      // No secret configured - operate in demo mode for development
-      console.warn(
-        'PICKME_WEBHOOK_SECRET not configured - operating in demo mode. ' +
-          'Set this env var to enable live PickMe Food webhook integration.',
-      )
-      return true
-    }
-
-    // Same verification pattern as Uber Eats
-    const signaturePattern = /^v[0-9]+sha256=[a-f0-9]{64}$/
-    const formatValid = signaturePattern.test(signature)
-
-    if (formatValid && secret) {
-      // TODO: Implement full HMAC-SHA256 verification
-      // (same pattern as Uber Eats, using PickMe's shared secret)
-      //
-      // For now, accept formatted signatures when secret is present
-      return true
-    }
-
-    return formatValid
-  }
+  // Helper function for PickMe Food webhook signature verification.
+  // PickMe is not wired to a webhook handler yet; when it is, reuse
+  // verifyUberEatsWebhookSignature with PICKME_WEBHOOK_SECRET.
 
   registerTablesIpcHandlers()
 }

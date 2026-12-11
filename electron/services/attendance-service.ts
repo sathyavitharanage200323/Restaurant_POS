@@ -1,7 +1,5 @@
 import { recordAudit } from './audit-service'
 import { sqliteAdapter } from './database-adapter'
-import { AppError } from './error-handling'
-import { requirePermission as requireContextPermission, type ActorContext } from './rbac-service'
 
 export interface EmployeeRecord {
   id: number
@@ -30,15 +28,9 @@ export interface AttendanceRecord {
   updatedAt: string
 }
 
-function getCurrentOutlet(): string {
-  const settings = sqliteAdapter.queryOne<{ value: string }>('SELECT value FROM settings WHERE key = ?', ['system.outlet'])?.value
-  return settings || 'Main Branch'
-}
-
-function isTimeLate(clockInTime: string, taxRate: number = 8): boolean {
+function isTimeLate(clockInTime: string): boolean {
   if (!clockInTime) return false
   const clockIn = new Date(clockInTime)
-  const now = new Date()
   const openingHour = 9 // Restaurant opens at 9 AM
   const openingMinute = 0
   const clockInMinutes = clockIn.getHours() * 60 + clockIn.getMinutes()
@@ -119,7 +111,6 @@ export function clockOutEmployee(token: string, attendanceId: number): { ok: boo
   }
 
   const clockOutTime = new Date().toISOString()
-  const date = attendance.date
   const totalHours = calculateTotalHours(attendance.clock_in_time, clockOutTime)
   const lateArrival = isTimeLate(attendance.clock_in_time)
   const earlyDeparture = // Check if clock out is before typical closing time (9 PM)

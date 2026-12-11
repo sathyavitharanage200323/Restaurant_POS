@@ -74,6 +74,7 @@ export function PrintReceiptDialog({
     const node = document.createElement('div')
     node.className = 'pos-receipt-print-root'
     document.body.appendChild(node)
+    // oxlint-disable-next-line react/set-state-in-effect -- the portal target only exists after mount.
     setPrintRoot(node)
     return () => {
       node.remove()
@@ -97,6 +98,7 @@ export function PrintReceiptDialog({
     if (!node || !receipt) return 200
 
     node.classList.add('is-measuring')
+    // oxlint-disable-next-line react/immutability -- this is a detached DOM node, not React state.
     node.style.width = `${CONTENT_WIDTH_MM[paperWidth]}mm`
     const heightPx = receipt.getBoundingClientRect().height
     node.classList.remove('is-measuring')

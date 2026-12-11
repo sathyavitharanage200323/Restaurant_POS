@@ -2,6 +2,7 @@ import { recordAudit } from './audit-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import { isFeatureEnabled } from './feature-service'
+import { toCents, toRupees } from './money'
 import {
   assertGeometry,
   assertTableNumberAvailable,
@@ -168,7 +169,7 @@ function parseUpdateInput(value: unknown): UpdateTableInput {
     waiterUserId: current.waiter_user_id,
     waiterName: current.waiter_name,
     guests: current.guests,
-    minCharge: current.min_charge,
+    minCharge: toRupees(current.min_charge_cents),
   })
   return { ...parsed, id }
 }
@@ -193,7 +194,7 @@ export function createTable(token: unknown, value: unknown): DiningTableRecord {
     const created = sqliteAdapter.execute(
       `INSERT INTO dining_tables
         (number, shape, seats, zone_id, status, x, y, width, height,
-         waiter_user_id, waiter_name, guests, min_charge, notes)
+         waiter_user_id, waiter_name, guests, min_charge_cents, notes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         input.number,
@@ -208,7 +209,7 @@ export function createTable(token: unknown, value: unknown): DiningTableRecord {
         waiterUserId,
         waiterName,
         input.guests ?? 0,
-        input.minCharge ?? 0,
+        toCents(input.minCharge ?? 0),
         input.notes,
       ],
     )
@@ -259,7 +260,7 @@ export function updateTable(token: unknown, value: unknown): DiningTableRecord {
       `UPDATE dining_tables
          SET number = ?, shape = ?, seats = ?, zone_id = ?, status = ?, x = ?, y = ?,
              width = ?, height = ?, waiter_user_id = ?, waiter_name = ?, guests = ?,
-             min_charge = ?, notes = ?, updated_at = datetime('now')
+             min_charge_cents = ?, notes = ?, updated_at = datetime('now')
        WHERE id = ?`,
       [
         input.number,
@@ -274,7 +275,7 @@ export function updateTable(token: unknown, value: unknown): DiningTableRecord {
         input.waiterUserId ?? null,
         input.waiterName,
         input.guests ?? 0,
-        input.minCharge ?? 0,
+        toCents(input.minCharge ?? 0),
         input.notes,
         input.id,
       ],

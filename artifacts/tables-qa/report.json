@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-02T18:16:29.795Z",
-  "passed": false,
+  "generatedAt": "2026-12-11T05:10:02.223Z",
+  "passed": true,
   "checks": [
     {
       "name": "App shell renders from the production bundle",
@@ -21,21 +21,106 @@
       "name": "Orders still render",
       "passed": true,
       "detail": null
+    },
+    {
+      "name": "Tables page renders the persisted floor plan",
+      "passed": true,
+      "detail": "2 tables in the active zone"
+    },
+    {
+      "name": "Reservations panel renders persisted reservations",
+      "passed": true,
+      "detail": "8 reservations"
+    },
+    {
+      "name": "Preview mode blocks write controls",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Zone switching updates the active zone",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Status filter is applied",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "List view renders table rows",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Details tab renders table metadata",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "History tab renders activity or empty state",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Zoom control changes the floor scale",
+      "passed": true,
+      "detail": "90% → 100%"
+    },
+    {
+      "name": "Sign-in dialog opens from the tables page",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Owner account and authenticated session are created",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Authenticated session enables write controls",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "New reservation is persisted and rendered",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Area manager opens for authenticated managers",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Screenshots captured at all required sizes in both themes",
+      "passed": true,
+      "detail": "artifacts/tables-qa/tables-1920x900-light.png, artifacts/tables-qa/tables-1920x900-dark.png, artifacts/tables-qa/tables-1600x800-light.png, artifacts/tables-qa/tables-1600x800-dark.png, artifacts/tables-qa/tables-1366x768-light.png, artifacts/tables-qa/tables-1366x768-dark.png"
+    },
+    {
+      "name": "No renderer console errors",
+      "passed": true,
+      "detail": []
     }
   ],
-  "error": "Error: Timed out waiting for floor tables\n    at waitFor (C:\\Users\\sathy\\Desktop\\R_POS\\Restaurant_POS\\scripts\\tables-ui-qa.cjs:82:11)\n    at async run (C:\\Users\\sathy\\Desktop\\R_POS\\Restaurant_POS\\scripts\\tables-ui-qa.cjs:118:5)",
-  "snapshot": {
-    "url": "file:///C:/Users/sathy/Desktop/R_POS/Restaurant_POS/dist/index.html#/tables",
-    "readyState": "complete",
-    "rootHtml": "<div class=\"shell-app\"><aside class=\"shell-sidebar\" aria-label=\"Application navigation\"><div class=\"shell-sidebar-header\"><div class=\"shell-brand-mark\" title=\"LankaServe RMS\" aria-label=\"LankaServe RMS\"><span>LS</span></div><button type=\"button\" class=\"shell-mobile-close\" aria-label=\"Close navigation\" title=\"Close navigation\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-x\" aria-hidden=\"true\"><path d=\"M18 6 6 18\"></path><path d=\"m6 6 12 12\"></path></svg></button><button type=\"button\" class=\"shell-collapse-button\" aria-label=\"Expand sidebar\" title=\"Expand sidebar\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-panel-left-open lucide-sidebar-open\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M9 3v18\"></path><path d=\"m14 9 3 3-3 3\"></path></svg></button></div><nav class=\"shell-nav\" aria-label=\"Main navigation\"><div class=\"shell-nav-group\"><di",
-    "bodyText": "LS\nLankaServe RMS\nRMS · Management Console\nMain Branch\nCtrl K\nLive\nTERM-01\nKDS\nPrinter\n3\nDU\nDemo User\nDemo session\nOPERATIONS\nTables & Floor Plan\nLive seating, reservations and table service from the restaurant database.\n30\nTables\n17\nAvailable\n9\nOccupied\n3\nReserved\n1\nCleaning\nSign in to manage\nPreview mode shows live SQLite data. Sign in to create reservations, open orders and edit the floor plan.\nSign in\nReservations\n3 upcoming · 5 seated\nNew Reservation\nReserved (3)\nChecked-in (5)\n17:35\nT08\nAn",
-    "apiType": "object"
-  },
+  "screenshots": [
+    "artifacts/tables-qa/tables-1920x900-light.png",
+    "artifacts/tables-qa/tables-1920x900-dark.png",
+    "artifacts/tables-qa/tables-1600x800-light.png",
+    "artifacts/tables-qa/tables-1600x800-dark.png",
+    "artifacts/tables-qa/tables-1366x768-light.png",
+    "artifacts/tables-qa/tables-1366x768-dark.png"
+  ],
   "consoleMessages": [
     {
       "level": "warning",
       "message": "Electron Security Warning (Insecure Content-Security-Policy) This renderer process has either no Content Security\n  Policy set or a policy with \"unsafe-eval\" enabled. This exposes users of\n  this app to unnecessary security risks.\n\nFor more information and help, consult\nhttps://electronjs.org/docs/tutorial/security.\nThis warning will not show up\nonce the app is packaged.",
       "source": "file:///C:/Users/sathy/Desktop/R_POS/Restaurant_POS/dist/index.html:0"
+    },
+    {
+      "level": "warning",
+      "message": "Electron Security Warning (Insecure Content-Security-Policy) This renderer process has either no Content Security\n  Policy set or a policy with \"unsafe-eval\" enabled. This exposes users of\n  this app to unnecessary security risks.\n\nFor more information and help, consult\nhttps://electronjs.org/docs/tutorial/security.\nThis warning will not show up\nonce the app is packaged.",
+      "source": "file:///C:/Users/sathy/Desktop/R_POS/Restaurant_POS/dist/index.html#/tables:0"
     }
   ]
 }

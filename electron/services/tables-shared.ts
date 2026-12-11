@@ -3,6 +3,7 @@ import { requirePermission, type AuthIdentity } from './auth-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import { assertFeatureWritable } from './feature-service'
+import { toRupees } from './money'
 import { type ActorContext } from './rbac-service'
 import type {
   BillSplitRecord,
@@ -48,7 +49,7 @@ interface TableRow {
   occupancy_started_at: string | null
   last_order_at: string | null
   guests: number
-  min_charge: number
+  min_charge_cents: number
   active_reservation_id: number | null
   notes: string | null
 }
@@ -81,7 +82,7 @@ interface OrderLineRow {
   id: number
   order_id: number
   name: string
-  unit_price: number
+  unit_price_cents: number
   quantity: number
   modifier: string | null
   image_ref: string | null
@@ -101,9 +102,9 @@ interface OrderRow {
   payment_status: string
   payment_method: string | null
   cashier_name: string | null
-  discount_amount: number
-  service_charge: number
-  tax_amount: number
+  discount_amount_cents: number
+  service_charge_cents: number
+  tax_amount_cents: number
   note: string | null
   is_split: number
   merged_into_order_id: number | null
@@ -129,7 +130,7 @@ interface SplitRow {
   split_no: string
   order_id: number
   customer_label: string
-  amount: number
+  amount_cents: number
   status: string
   created_at: string
 }
@@ -350,7 +351,7 @@ export function toTable(row: TableRow): DiningTableRecord {
     occupancyStartedAt: row.occupancy_started_at,
     lastOrderAt: row.last_order_at,
     guests: row.guests,
-    minCharge: row.min_charge,
+    minCharge: toRupees(row.min_charge_cents),
     activeReservationId: row.active_reservation_id,
     notes: row.notes,
   }
@@ -389,7 +390,7 @@ function toOrderLine(row: OrderLineRow): OrderLineRecord {
     id: row.id,
     orderId: row.order_id,
     name: row.name,
-    unitPrice: row.unit_price,
+    unitPrice: toRupees(row.unit_price_cents),
     quantity: row.quantity,
     modifier: row.modifier,
     imageRef: row.image_ref,
@@ -411,9 +412,9 @@ function toOrder(row: OrderRow, lines: OrderLineRecord[]): TableOrderRecord {
     paymentStatus: row.payment_status,
     paymentMethod: row.payment_method,
     cashierName: row.cashier_name,
-    discountAmount: row.discount_amount,
-    serviceCharge: row.service_charge,
-    taxAmount: row.tax_amount,
+    discountAmount: toRupees(row.discount_amount_cents),
+    serviceCharge: toRupees(row.service_charge_cents),
+    taxAmount: toRupees(row.tax_amount_cents),
     note: row.note,
     isSplit: row.is_split === 1,
     mergedIntoOrderId: row.merged_into_order_id,
@@ -455,7 +456,7 @@ function toSplit(row: SplitRow): BillSplitRecord {
     splitNo: row.split_no,
     orderId: row.order_id,
     customerLabel: row.customer_label,
-    amount: row.amount,
+    amount: toRupees(row.amount_cents),
     status: row.status,
     createdAt: row.created_at,
   }
@@ -492,18 +493,50 @@ export function deriveServiceStatus(
   return 'occupied'
 }
 
-interface RankedOrderRow {
-  id: number
-  status: OrderRow['status']
-  table_id: number | null
-  customer_id: number | null
-  by_table: number
-  by_customer: number
-}
-
 // How much finished history a snapshot carries. These match what the screens display.
 const RECENT_ORDERS = 6
 const RECENT_ACTIVITIES = 30
+
+const ACTIVE_ORDER_STATUSES = `('new', 'preparing', 'ready')`
+
+const RESERVATION_SELECT = `SELECT r.*, c.name AS customer_name, c.phone AS customer_phone, t.number AS table_name
+  FROM reservations r
+  JOIN customers c ON c.id = r.customer_id
+  LEFT JOIN dining_tables t ON t.id = r.table_id`
+
+/**
+ * Every open order, plus the latest few finished ones for each table and each
+ * customer. Each branch is an indexed "newest N" lookup, so the cost follows
+ * the number of tables and customers rather than the size of the order history.
+ * Exported so the test can assert the query plan never scans the whole table.
+ */
+export const SNAPSHOT_ORDER_IDS_SQL = `SELECT id FROM table_orders WHERE status IN ${ACTIVE_ORDER_STATUSES}
+  UNION
+  SELECT o.id FROM dining_tables t
+    JOIN table_orders o ON o.id IN (
+      SELECT id FROM table_orders r
+       WHERE r.table_id = t.id
+       ORDER BY r.created_at DESC, r.id DESC
+       LIMIT ?)
+  UNION
+  SELECT o.id FROM customers c
+    JOIN table_orders o ON o.id IN (
+      SELECT id FROM table_orders r
+       WHERE r.customer_id = c.id
+       ORDER BY r.created_at DESC, r.id DESC
+       LIMIT ?)`
+
+export const SNAPSHOT_ACTIVITY_SQL = `SELECT a.*, t.number AS table_name
+  FROM dining_tables t
+  JOIN table_activity a ON a.table_id = t.id
+ WHERE a.id IN (
+   SELECT id FROM table_activity r
+    WHERE r.table_id = t.id
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT ?)
+ ORDER BY a.created_at DESC, a.id DESC`
+
+export const RESERVATION_RECORD_SQL = `${RESERVATION_SELECT} WHERE r.id = ?`
 
 const ORDER_SELECT = `SELECT o.*, t.number AS table_name, c.name AS customer_name
   FROM table_orders o
@@ -536,6 +569,11 @@ export function readOrder(orderId: number): TableOrderRecord | undefined {
   return readOrders('o.id = ?', [orderId])[0]
 }
 
+export function readReservation(reservationId: number): ReservationRecord | undefined {
+  const row = sqliteAdapter.queryOne<ReservationRow>(RESERVATION_RECORD_SQL, [reservationId])
+  return row ? toReservation(row) : undefined
+}
+
 export function readSplits(ids: number[]): BillSplitRecord[] {
   return sqliteAdapter
     .query<SplitRow>(
@@ -566,39 +604,17 @@ export function readSnapshot(): TablesSnapshot {
     .map(toCustomer)
   const reservations = sqliteAdapter
     .query<ReservationRow>(
-      `SELECT r.*, c.name AS customer_name, c.phone AS customer_phone, t.number AS table_name
-         FROM reservations r
-         JOIN customers c ON c.id = r.customer_id
-         LEFT JOIN dining_tables t ON t.id = r.table_id
-        ORDER BY r.reservation_at DESC, r.id DESC`,
+      `${RESERVATION_SELECT} ORDER BY r.reservation_at DESC, r.id DESC`,
     )
     .map(toReservation)
-  // Every open order, plus the latest few finished ones for each table and each customer.
+  // Every open order, plus the latest few finished ones for each table and each
+  // customer.
   const chosen = sqliteAdapter
-    .query<RankedOrderRow>(
-      `SELECT id, status, table_id, customer_id,
-              ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY created_at DESC, id DESC) AS by_table,
-              ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS by_customer
-         FROM table_orders`,
-    )
-    .filter(
-      (row) =>
-        isActiveOrderStatus(row.status) ||
-        (row.table_id !== null && row.by_table <= RECENT_ORDERS) ||
-        (row.customer_id !== null && row.by_customer <= RECENT_ORDERS),
-    )
+    .query<{ id: number }>(SNAPSHOT_ORDER_IDS_SQL, [RECENT_ORDERS, RECENT_ORDERS])
     .map((row) => row.id)
   const orders = readOrders('o.id IN (SELECT value FROM json_each(?))', [JSON.stringify(chosen)])
   const activities = sqliteAdapter
-    .query<ActivityRow>(
-      `SELECT a.*, t.number AS table_name
-         FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY table_id ORDER BY created_at DESC, id DESC) AS position
-                 FROM table_activity) a
-         JOIN dining_tables t ON t.id = a.table_id
-        WHERE a.position <= ?
-        ORDER BY a.created_at DESC, a.id DESC`,
-      [RECENT_ACTIVITIES],
-    )
+    .query<ActivityRow>(SNAPSHOT_ACTIVITY_SQL, [RECENT_ACTIVITIES])
     .map(toActivity)
   const splits = sqliteAdapter
     .query<SplitRow>(

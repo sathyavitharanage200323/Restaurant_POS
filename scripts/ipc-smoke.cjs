@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   try {
     const connection = dbModule.openDatabase(path.join(tempRoot, 'ipc.db'))
     dbModule.runMigrations(connection)
-    dbModule.runSeeds(connection)
+    dbModule.runSeeds(connection, { includeDemo: true })
     registerIpcHandlers()
 
     const window = new BrowserWindow({

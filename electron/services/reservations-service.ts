@@ -2,10 +2,12 @@ import { recordAudit } from './audit-service'
 import { requirePermission } from './auth-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
+import { nextOrderNo as nextDocumentOrderNo } from './numbering'
 import {
   assertTableOperationAccess,
   getActiveOrderRow,
   getTableRow,
+  readReservation,
   readSnapshot,
   recordTableActivity,
   requireTablesActor,
@@ -68,7 +70,7 @@ function getReservationRow(id: number): ReservationRow | undefined {
 }
 
 function getReservationRecord(id: number): ReservationRecord | undefined {
-  return readSnapshot().reservations.find((reservation) => reservation.id === id)
+  return readReservation(id)
 }
 
 function assertTableAssignable(tableId: number, guests: number): void {
@@ -223,10 +225,7 @@ export function seatReservation(token: unknown, reservationIdValue: unknown) {
     if (getActiveOrderRow(table.id)) {
       throw new AppError('VALIDATION_ERROR', `${table.number} already has an active order.`)
     }
-    const nextNumberRow = sqliteAdapter.queryOne<{ next: number }>(
-      `SELECT COALESCE(MAX(id), 0) + 1 AS next FROM table_orders`,
-    )!
-    const orderNo = `LS-T${String(nextNumberRow.next).padStart(3, '0')}`
+    const orderNo = nextDocumentOrderNo()
     const fullReservation = getReservationRecord(reservationId)!
     const created = sqliteAdapter.execute(
       `INSERT INTO table_orders

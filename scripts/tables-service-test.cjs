@@ -36,7 +36,7 @@ async function main() {
   fs.mkdirSync(root, { recursive: true })
   const db = dbModule.openDatabase(path.join(root, 'tables.db'))
   dbModule.runMigrations(db)
-  const seedCount = dbModule.runSeeds(db)
+  const seedCount = dbModule.runSeeds(db, { includeDemo: true })
 
   const owner = auth.setupOwner({
     username: 'tables_owner',
@@ -335,6 +335,71 @@ async function main() {
 
     const oldest = db.prepare("SELECT id FROM table_orders WHERE order_no = 'HIST-49'").get()
     assert.equal(tableOrdersService.reopenOrder(token, oldest.id).id, oldest.id, 'old orders can still be looked up')
+  })
+
+  await test('14. Snapshot queries use indexed lookups, not full scans', () => {
+    const shared = require('../dist-electron/services/tables-shared.js')
+    const plan = (sql, params) =>
+      db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...params)
+        .map((row) => row.detail)
+        .join('\n')
+
+    const orderPlan = plan(shared.SNAPSHOT_ORDER_IDS_SQL, [6, 6])
+    assert.ok(!/SCAN table_orders/i.test(orderPlan), `orders are scanned:\n${orderPlan}`)
+    assert.match(orderPlan, /idx_table_orders_table_recent/, orderPlan)
+    assert.match(orderPlan, /idx_table_orders_customer/, orderPlan)
+
+    const activityPlan = plan(shared.SNAPSHOT_ACTIVITY_SQL, [30])
+    assert.ok(!/SCAN table_activity/i.test(activityPlan), `activity is scanned:\n${activityPlan}`)
+    assert.match(activityPlan, /idx_table_activity_recent/, activityPlan)
+
+    const reservationPlan = plan(shared.RESERVATION_RECORD_SQL, [1])
+    assert.match(reservationPlan, /SEARCH r USING INTEGER PRIMARY KEY/i, reservationPlan)
+
+    const indexes = new Set(
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((row) => row.name),
+    )
+    for (const name of [
+      'idx_table_orders_table_recent',
+      'idx_table_orders_customer',
+      'idx_table_orders_open',
+      'idx_table_activity_recent',
+    ]) {
+      assert.ok(indexes.has(name), `${name} must exist`)
+    }
+    for (const name of ['idx_table_activity_table', 'idx_barcodes_sale', 'idx_split_lines_split', 'idx_waiter_sections_zone']) {
+      assert.ok(!indexes.has(name), `${name} repeats a UNIQUE column and must be dropped`)
+    }
+  })
+
+  await test('15. New table orders carry the branch prefix and consume one number each', () => {
+    const available = db
+      .prepare("SELECT id FROM dining_tables WHERE is_active = 1 AND status = 'available' ORDER BY id LIMIT 2")
+      .all()
+    assert.equal(available.length, 2, 'two free tables are needed for this check')
+
+    const first = tableOrdersService.openTableOrder(token, {
+      tableId: available[0].id,
+      customerId: null,
+      reservationId: null,
+      note: 'number test',
+    })
+    const second = tableOrdersService.openTableOrder(token, {
+      tableId: available[1].id,
+      customerId: null,
+      reservationId: null,
+      note: 'number test',
+    })
+
+    assert.match(first.orderNo, /^BR1-TERM-01-\d{6}$/)
+    assert.match(second.orderNo, /^BR1-TERM-01-\d{6}$/)
+    assert.equal(
+      Number(second.orderNo.slice(-6)),
+      Number(first.orderNo.slice(-6)) + 1,
+      'the counter must advance by one, not reuse a number',
+    )
   })
 
   dbModule.closeDatabase()

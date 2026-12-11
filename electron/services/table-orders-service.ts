@@ -1,5 +1,7 @@
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
+import { toCents, toRupees } from './money'
+import { nextOrderNo as nextDocumentOrderNo } from './numbering'
 import {
   assertTableOperationAccess,
   getActiveOrderRow,
@@ -35,7 +37,7 @@ interface LineRow {
   id: number
   order_id: number
   name: string
-  unit_price: number
+  unit_price_cents: number
   quantity: number
   modifier: string | null
   image_ref: string | null
@@ -82,10 +84,7 @@ function getOrderRecord(orderId: number): TableOrderRecord | undefined {
 }
 
 function nextOrderNo(): string {
-  const row = sqliteAdapter.queryOne<{ next: number }>(
-    `SELECT COALESCE(MAX(id), 0) + 1 AS next FROM table_orders`,
-  )!
-  return `LS-T${String(row.next).padStart(3, '0')}`
+  return nextDocumentOrderNo()
 }
 
 function getRawOrder(orderId: number): OrderRow | undefined {
@@ -443,15 +442,15 @@ export function mergeTables(token: unknown, primaryValue: unknown, tableIdsValue
     const created = sqliteAdapter.execute(
       `INSERT INTO table_orders
         (order_no, table_id, order_type, status, payment_status, cashier_name,
-         discount_amount, service_charge, tax_amount, note)
+         discount_amount_cents, service_charge_cents, tax_amount_cents, note)
        VALUES (?, ?, 'dine_in', 'new', 'unpaid', ?, ?, ?, ?, ?)`,
       [
         orderNo,
         primaryId,
         actor.fullName || null,
-        round2(orders.reduce((sum, order) => sum + order.discount_amount, 0)),
-        round2(orders.reduce((sum, order) => sum + order.service_charge, 0)),
-        round2(orders.reduce((sum, order) => sum + order.tax_amount, 0)),
+        Math.round(orders.reduce((sum, order) => sum + order.discount_amount_cents, 0)),
+        Math.round(orders.reduce((sum, order) => sum + order.service_charge_cents, 0)),
+        Math.round(orders.reduce((sum, order) => sum + order.tax_amount_cents, 0)),
         `Merged from ${orders.map((order) => order.order_no).join(', ')}`,
       ],
     )
@@ -459,12 +458,12 @@ export function mergeTables(token: unknown, primaryValue: unknown, tableIdsValue
     let sortOrder = 1
     for (const line of lines) {
       sqliteAdapter.execute(
-        `INSERT INTO order_lines (order_id, name, unit_price, quantity, modifier, image_ref, sort_order)
+        `INSERT INTO order_lines (order_id, name, unit_price_cents, quantity, modifier, image_ref, sort_order)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           mergedOrderId,
           line.name,
-          line.unit_price,
+          line.unit_price_cents,
           line.quantity,
           line.modifier,
           line.image_ref,
@@ -648,7 +647,7 @@ export function splitBill(token: unknown, orderIdValue: unknown, splitsValue: un
           throw new AppError('VALIDATION_ERROR', `Invalid quantity for ${line.name}.`)
         }
         allocated.set(allocation.lineId, (allocated.get(allocation.lineId) ?? 0) + allocation.quantity)
-        splitSubtotal += line.unit_price * allocation.quantity
+        splitSubtotal += toRupees(line.unit_price_cents) * allocation.quantity
       }
     }
     for (const line of lineRows) {
@@ -669,7 +668,7 @@ export function splitBill(token: unknown, orderIdValue: unknown, splitsValue: un
       const splitLines = split.lines.map((allocation) => lineMap.get(allocation.lineId)!)
       const subtotal = round2(
         split.lines.reduce(
-          (sum, allocation) => sum + lineMap.get(allocation.lineId)!.unit_price * allocation.quantity,
+          (sum, allocation) => sum + toRupees(lineMap.get(allocation.lineId)!.unit_price_cents) * allocation.quantity,
           0,
         ),
       )
@@ -677,19 +676,19 @@ export function splitBill(token: unknown, orderIdValue: unknown, splitsValue: un
       const extras = round2(extraTotal * share)
       const splitNo = `SP-${order.id}-${index + 1}`
       const created = sqliteAdapter.execute(
-        `INSERT INTO bill_splits (split_no, order_id, customer_label, amount, status) VALUES (?, ?, ?, ?, 'draft')`,
-        [splitNo, orderId, split.customerLabel, round2(subtotal + extras)],
+        `INSERT INTO bill_splits (split_no, order_id, customer_label, amount_cents, status) VALUES (?, ?, ?, ?, 'draft')`,
+        [splitNo, orderId, split.customerLabel, toCents(round2(subtotal + extras))],
       )
       createdSplits.push(created.lastInsertRowid)
       split.lines.forEach((allocation, lineIndex) => {
         const line = splitLines[lineIndex]
         sqliteAdapter.execute(
-          `INSERT INTO bill_split_lines (split_id, order_line_id, quantity, amount) VALUES (?, ?, ?, ?)`,
+          `INSERT INTO bill_split_lines (split_id, order_line_id, quantity, amount_cents) VALUES (?, ?, ?, ?)`,
           [
             created.lastInsertRowid,
             allocation.lineId,
             allocation.quantity,
-            round2(line.unit_price * allocation.quantity),
+            toCents(round2(toRupees(line.unit_price_cents) * allocation.quantity)),
           ],
         )
       })

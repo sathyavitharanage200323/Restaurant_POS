@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getElectronApi, unwrap } from '../../services/ipc'
 import type { IpcResult } from '../../types/electron-api'
 
@@ -64,8 +64,9 @@ export function AttendancePage({ token = null }: { token?: string | null; identi
   const [employeeHistories, setEmployeeHistories] = useState<EmployeeAttendanceHistory[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [todayInput] = useState(() => new Date().toISOString().split('T')[0])
 
-  const loadAttendance = async () => {
+  const loadAttendance = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
@@ -124,22 +125,24 @@ export function AttendancePage({ token = null }: { token?: string | null; identi
     } finally {
       setLoading(false)
     }
-  }
+  }, [filters, token])
 
   const handleApplyFilters = () => {
     loadAttendance()
   }
 
   const handleClearFilters = () => {
+    // Clearing the filters changes `loadAttendance`, so the effect reloads with
+    // the empty filter set.
     setFilters({})
-    loadAttendance()
   }
 
   useEffect(() => {
     if (token) {
+      // oxlint-disable-next-line react/set-state-in-effect -- loading a remote list on sign-in is what the effect is for.
       loadAttendance()
     }
-  }, [token])
+  }, [loadAttendance, token])
 
   return (
     <div className="attendance-page">
@@ -195,13 +198,13 @@ export function AttendancePage({ token = null }: { token?: string | null; identi
             <input
               type="date"
               onChange={(e) => setFilters((f) => ({ ...f, startDate: e.target.value }))}
-              defaultValue={new Date().toISOString().split('T')[0]}
+              defaultValue={todayInput}
             />
             -
             <input
               type="date"
               onChange={(e) => setFilters((f) => ({ ...f, endDate: e.target.value }))}
-              defaultValue={new Date().toISOString().split('T')[0]}
+              defaultValue={todayInput}
             />
           </div>
         </div>

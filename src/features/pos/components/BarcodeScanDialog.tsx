@@ -9,24 +9,16 @@ export interface BarcodeScanDialogProps {
 
 export function BarcodeScanDialog({ open, onClose, onScanResult, initialBarcode }: BarcodeScanDialogProps) {
   const [barcode, setBarcode] = useState(initialBarcode ?? '')
-  const [listening, setListening] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
 
-    // Focus the barcode input and start listening
+    // Focus the barcode input so a hardware scanner types into it.
     const input = document.querySelector('input[pos-data="barcode"]') as HTMLInputElement | null
     if (input) {
       input.focus()
       input.select()
-    }
-    setListening(true)
-    setError(null)
-
-    // Cleanup on close
-    return () => {
-      setListening(false)
     }
   }, [open])
 
@@ -43,15 +35,14 @@ export function BarcodeScanDialog({ open, onClose, onScanResult, initialBarcode 
         onScanResult({ barcode })
         setBarcode('')
         setError(null)
-        setListening(false)
         onClose()
       }
       return
     }
 
     // Build the barcode from keyboard input
-    const validChars = /[0-9A-Za-z\-\+\/\.:_]/.test(e.key)
-    if (validChars && listening) {
+    const validChars = /[0-9A-Za-z\-+/.:_]/.test(e.key)
+    if (validChars && open) {
       setBarcode((prev) => prev + e.key)
       setError(null)
     }
@@ -107,10 +98,10 @@ export function BarcodeScanDialog({ open, onClose, onScanResult, initialBarcode 
               onKeyDown={handleKeyDown}
               aria-label="Barcode scanner input"
               placeholder="Scan barcode or enter manually"
-              disabled={listening && barcode.length >= 30}
+              disabled={open && barcode.length >= 30}
               maxLength={50}
             />
-            {listening ? (
+            {open ? (
               <span className="pos-scan-instruction">Place barcode within view,<br/>scan will complete automatically</span>
             ) : null}
           </div>
@@ -119,7 +110,7 @@ export function BarcodeScanDialog({ open, onClose, onScanResult, initialBarcode 
         <footer className="pos-dialog-footer">
           <button type="button" className="pos-dialog-btn" onClick={() => onClose()}>Cancel</button>
           <button type="button" className="pos-dialog-btn primary" onClick={() => onScanResult({ barcode })}>
-            {listening ? 'Processing...' : 'Search'}
+            {open ? 'Processing...' : 'Search'}
           </button>
         </footer>
       </div>

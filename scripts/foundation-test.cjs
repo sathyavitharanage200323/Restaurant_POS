@@ -43,6 +43,16 @@ async function main() {
   const db = dbModule.openDatabase(dbPath)
   dbModule.runMigrations(db)
   const seedCount = dbModule.runSeeds(db)
+  const productionCounts = {
+    customers: sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM customers').count,
+    tables: sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM dining_tables').count,
+    orders: sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM table_orders').count,
+    zones: sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM zones').count,
+    roles: sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM roles').count,
+    permissions: sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM permissions').count,
+  }
+  const demoSeedCount = dbModule.runSeeds(db, { includeDemo: true })
+  const repeatDemoSeedCount = dbModule.runSeeds(db, { includeDemo: true })
 
   let owner = null
   let ownerToken = ''
@@ -55,7 +65,37 @@ async function main() {
     assert.ok(seedCount >= 2, 'foundation seeds were applied')
   })
 
-  await test('2. Authentication: owner setup, login and session', () => {
+  await test('2. Production seeds contain no demo data', () => {
+    assert.equal(productionCounts.customers, 0, 'no fake customers in a real install')
+    assert.equal(productionCounts.tables, 0, 'no fake tables in a real install')
+    assert.equal(productionCounts.orders, 0, 'no fake orders in a real install')
+    assert.equal(productionCounts.zones, 1, 'one default dining zone')
+    assert.ok(productionCounts.roles >= 11, 'roles are still seeded')
+    assert.ok(productionCounts.permissions >= 20, 'permissions are still seeded')
+    assert.equal(
+      sqliteAdapter.queryOne(
+        `SELECT COUNT(*) AS count FROM feature_definitions WHERE key IN ('auth', 'tables', 'menu_management')`,
+      ).count,
+      3,
+      'feature definitions are still seeded',
+    )
+  })
+
+  await test('3. Demo seeds apply once and never add duplicate rows', () => {
+    assert.ok(demoSeedCount > 0, 'demo seeds ran on request')
+    assert.equal(repeatDemoSeedCount, 0, 'demo seeds are recorded by file name')
+    assert.ok(
+      sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM customers').count > 0,
+      'demo data is present',
+    )
+  })
+
+  await test('4. Durability: commits fsync so a power cut cannot lose sales', () => {
+    assert.equal(dbModule.getDatabase().pragma('synchronous', { simple: true }), 2)
+    assert.equal(dbModule.getDatabase().pragma('journal_mode', { simple: true }), 'wal')
+  })
+
+  await test('5. Authentication: owner setup, login and session', () => {
     owner = auth.setupOwner({
       username: 'owner_test',
       fullName: 'Test Owner',
@@ -78,7 +118,7 @@ async function main() {
     }), 'SETUP_CLOSED')
   })
 
-  await test('3. Passwords are salted and scrypt-hashed', () => {
+  await test('6. Passwords are salted and scrypt-hashed', () => {
     const row = sqliteAdapter.queryOne(
       'SELECT password_hash, password_salt FROM users WHERE id = ?',
       [owner.userId],
@@ -107,7 +147,7 @@ async function main() {
     cashierIdentity = auth.validateSession(auth.login('cashier_test', 'StrongOwnerPass123!').token)
   })
 
-  await test('4. Roles and permissions are checked from the database', () => {
+  await test('7. Roles and permissions are checked from the database', () => {
     assert.deepEqual(rbac.listRoles().map((role) => role.key), [
       'owner', 'branch_manager', 'cashier', 'captain', 'waiter', 'kitchen_staff',
       'bartender', 'storekeeper', 'accountant', 'delivery_rider', 'system_admin',
@@ -119,7 +159,7 @@ async function main() {
     assert.ok(rbac.getPermissionsForUser(cashierIdentity.userId).includes('app.access'))
   })
 
-  await test('5. Unauthorized actions are rejected in the service layer', () => {
+  await test('8. Unauthorized actions are rejected in the service layer', () => {
     expectCode(() => features.setFeatureEnabled('localization', true, cashierIdentity), 'FORBIDDEN')
     expectCode(() => settings.updateSettings({ 'restaurant.name': 'Hacked' }, cashierIdentity), 'FORBIDDEN')
     expectCode(() => auth.createUser({
@@ -128,7 +168,7 @@ async function main() {
     expectCode(() => rbac.assignRoleToUser(cashierIdentity.userId, 'owner', cashierIdentity), 'FORBIDDEN')
   })
 
-  await test('6. Feature flags enable, disable and check dependencies', () => {
+  await test('9. Feature flags enable, disable and check dependencies', () => {
     assert.equal(features.isFeatureEnabled('localization'), false)
     features.setFeatureEnabled('localization', true, owner)
     assert.equal(features.isFeatureEnabled('localization'), true)
@@ -150,7 +190,7 @@ async function main() {
     assert.equal(cafe.find((feature) => feature.key === 'cash_rounding').enabled, false)
   })
 
-  await test('7. Settings save, load and validate', () => {
+  await test('10. Settings save, load and validate', () => {
     assert.equal(settings.getSettings()['localization.currency'], 'LKR')
     settings.updateSettings({
       'restaurant.name': 'Test Restaurant',
@@ -164,7 +204,7 @@ async function main() {
     expectCode(() => settings.updateSettings({ 'billing.taxRate': 150 }, owner), 'VALIDATION_ERROR')
   })
 
-  await test('8. Audit events are recorded and read-only', () => {
+  await test('11. Audit events are recorded and read-only', () => {
     assert.deepEqual(Object.keys(audit).sort(), ['listAudit', 'recordAudit'])
     const actions = new Set(audit.listAudit(200).map((entry) => entry.action))
     for (const expected of [
@@ -175,7 +215,7 @@ async function main() {
     }
   })
 
-  await test('9. Backup is created, validated and listed', async () => {
+  await test('12. Backup is created, validated and listed', async () => {
     backupInfo = await backup.createBackup(backupDir, owner)
     assert.equal(backupInfo.validated, true)
     assert.ok(fs.existsSync(backupInfo.filePath))
@@ -187,7 +227,7 @@ async function main() {
     expectCode(() => backup.restoreBackup(outsideFile, backupDir, owner), 'VALIDATION_ERROR')
   })
 
-  await test('10. Restore replaces the database and preserves backed-up data', () => {
+  await test('13. Restore replaces the database and preserves backed-up data', () => {
     settings.updateSettings({ 'restaurant.name': 'Changed After Backup' }, owner)
     assert.equal(settings.getSettings()['restaurant.name'], 'Changed After Backup')
 
@@ -198,6 +238,70 @@ async function main() {
     assert.equal(restoredSettings['restaurant.name'], 'Test Restaurant')
     assert.equal(restoredSettings['billing.taxRate'], 12.5)
     assert.equal(sqliteAdapter.queryOne('SELECT 1 AS ok').ok, 1)
+  })
+
+  await test('14. Every synced record carries a unique global uid', () => {
+    const syncedTables = [
+      'pos_sales', 'pos_sale_lines', 'table_orders', 'order_lines', 'bill_splits',
+      'bill_split_lines', 'table_merges', 'table_merge_members', 'reservations',
+      'customers', 'table_activity', 'audit_logs', 'zones', 'dining_tables',
+      'waiter_sections', 'users', 'product_categories', 'products',
+    ]
+    for (const table of syncedTables) {
+      const missing = sqliteAdapter.queryOne(
+        `SELECT COUNT(*) AS count FROM ${table} WHERE uid IS NULL OR uid = ''`,
+      ).count
+      assert.equal(missing, 0, `${table} has rows without a uid`)
+      const totals = sqliteAdapter.queryOne(
+        `SELECT COUNT(*) AS total, COUNT(DISTINCT uid) AS unique_count FROM ${table}`,
+      )
+      assert.equal(totals.unique_count, totals.total, `${table} has duplicate uids`)
+    }
+    assert.ok(
+      sqliteAdapter.queryOne("SELECT COUNT(*) AS count FROM customers WHERE uid IS NOT NULL").count > 0,
+      'seeded rows received a uid from the trigger',
+    )
+  })
+
+  await test('15. New rows receive a uid without the INSERT naming it', () => {
+    const inserted = sqliteAdapter.execute(
+      "INSERT INTO customers (name, notes) VALUES ('UID Trigger Test', NULL)",
+    )
+    const row = sqliteAdapter.queryOne(
+      'SELECT uid FROM customers WHERE id = ?',
+      [inserted.lastInsertRowid],
+    )
+    assert.ok(row)
+    assert.match(row.uid, /^[0-9a-f]{32}$/)
+  })
+
+  await test('16. A database that already holds real records never receives demo seeds', () => {
+    // Simulate an install created before the seeds-demo split: production
+    // seeds are recorded and a real customer exists, but the demo files have
+    // never been seen. Asking for demo data must not add fake rows.
+    dbModule.closeDatabase()
+    const guarded = dbModule.openDatabase(path.join(root, 'guard.db'))
+    dbModule.runMigrations(guarded)
+    dbModule.runSeeds(guarded)
+    sqliteAdapter.execute("INSERT INTO customers (name, notes) VALUES ('Real Guest', NULL)")
+
+    dbModule.runSeeds(guarded, { includeDemo: true })
+
+    assert.equal(
+      sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM customers').count,
+      1,
+      'the real customer must be the only customer',
+    )
+    assert.equal(
+      sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM dining_tables').count,
+      0,
+      'no demo tables were added to a live install',
+    )
+    assert.equal(
+      sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM table_orders').count,
+      0,
+      'no demo orders were added to a live install',
+    )
   })
 
   dbModule.closeDatabase()

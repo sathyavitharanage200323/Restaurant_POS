@@ -90,6 +90,7 @@ INSERT OR IGNORE INTO settings (key, value_json) VALUES
   ('restaurant.name', '"My Restaurant"'),
   ('restaurant.details', '{}'),
   ('branch.name', '"Main Branch"'),
+  ('branch.code', '"BR1"'),
   ('terminal.id', '"TERM-01"'),
   ('localization.language', '"en"'),
   ('localization.currency', '"LKR"'),

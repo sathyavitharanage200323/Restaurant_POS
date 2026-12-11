@@ -1,6 +1,9 @@
 import { recordAudit } from './audit-service'
 import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
+import { computeBillingTotals, totalsMatch } from './billing-service'
+import { toCents } from './money'
+import { nextReceiptNo } from './numbering'
 import { requirePermission as requireContextPermission, type ActorContext } from './rbac-service'
 
 export interface PosSaleRecord {
@@ -50,9 +53,7 @@ function asString(value: unknown, label: string): string {
 }
 
 function makeReceiptNo(): string {
-  const now = new Date()
-  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
-  return `POS-${stamp}-${String(now.getTime()).slice(-6)}`
+  return nextReceiptNo()
 }
 
 export function makeBarcode(): string {
@@ -84,18 +85,6 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
     throw new AppError('VALIDATION_ERROR', 'Unsupported payment method.')
   }
 
-  const subtotal = round2(asNumber(input.subtotal, 'Subtotal'))
-  const serviceCharge = round2(asNumber(input.serviceCharge, 'Service charge'))
-  const taxAmount = round2(asNumber(input.taxAmount, 'Tax amount'))
-  const discountAmount = round2(asNumber(input.discountAmount, 'Discount amount'))
-  const total = round2(asNumber(input.total, 'Total'))
-  if (total <= 0) throw new AppError('VALIDATION_ERROR', 'Total must be greater than zero.')
-
-  const tenderedAmount = round2(asNumber(input.tenderedAmount ?? (paymentMethod === 'cash' ? 0 : total), 'Tendered amount'))
-  if (paymentMethod === 'cash' && tenderedAmount < total) {
-    throw new AppError('VALIDATION_ERROR', 'Cash tendered is less than total payable.')
-  }
-  const changeAmount = paymentMethod === 'cash' ? round2(Math.max(0, tenderedAmount - total)) : 0
   const paymentReference = typeof input.paymentReference === 'string' && input.paymentReference.trim() ? input.paymentReference.trim() : null
   if (paymentMethod !== 'cash' && !paymentReference) {
     // allow empty for MVP, but better to capture; keep soft
@@ -129,6 +118,22 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
     }
   })
 
+  // The backend decides the money. The screen's subtotal, tax and discount are
+  // ignored; its total is only used to detect that the bill changed under it.
+  const totals = computeBillingTotals(lines)
+  const screenTotal = round2(asNumber(input.total, 'Total'))
+  if (!totalsMatch(screenTotal, totals)) {
+    throw new AppError('VALIDATION_ERROR', 'The total has changed. Please review the bill.')
+  }
+  const { subtotal, serviceCharge, taxAmount, discountAmount, total } = totals
+  if (total <= 0) throw new AppError('VALIDATION_ERROR', 'Total must be greater than zero.')
+
+  const tenderedAmount = round2(asNumber(input.tenderedAmount ?? (paymentMethod === 'cash' ? 0 : total), 'Tendered amount'))
+  if (paymentMethod === 'cash' && tenderedAmount < total) {
+    throw new AppError('VALIDATION_ERROR', 'Cash tendered is less than total payable.')
+  }
+  const changeAmount = paymentMethod === 'cash' ? round2(Math.max(0, tenderedAmount - total)) : 0
+
   // Generate a unique barcode
   let barcode: string
   let attempts = 0
@@ -141,33 +146,36 @@ export function createPosSale(inputRaw: unknown, actor: ActorContext): PosSaleRe
     }
   } while (!isBarcodeUnique(barcode) && attempts < maxAttempts)
 
-  const receiptNo = makeReceiptNo()
   const userRow = sqliteAdapter.queryOne<{ full_name: string | null; username: string | null }>(
     'SELECT full_name, username FROM users WHERE id = ?',
     [actor.userId],
   )
   const cashierName = userRow?.full_name ?? userRow?.username ?? null
 
+  const receiptNoForDisplay = { value: '' }
   const sale = sqliteAdapter.transaction(() => {
+    const receiptNo = makeReceiptNo()
+    receiptNoForDisplay.value = receiptNo
     const inserted = sqliteAdapter.execute(
-      'INSERT INTO pos_sales (receipt_no, order_type, payment_method, payment_status, subtotal, service_charge, tax_amount, discount_amount, total, tendered_amount, change_amount, payment_reference, terminal_id, cashier_user_id, cashier_name, note, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [receiptNo, orderType, paymentMethod, 'paid', subtotal, serviceCharge, taxAmount, discountAmount, total, tenderedAmount, changeAmount, paymentReference, terminalId, actor.userId ?? null, cashierName, note, barcode],
+      'INSERT INTO pos_sales (receipt_no, order_type, payment_method, payment_status, subtotal_cents, service_charge_cents, tax_amount_cents, discount_amount_cents, total_cents, tendered_amount_cents, change_amount_cents, payment_reference, terminal_id, cashier_user_id, cashier_name, note, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [receiptNo, orderType, paymentMethod, 'paid', toCents(subtotal), toCents(serviceCharge), toCents(taxAmount), toCents(discountAmount), toCents(total), toCents(tenderedAmount), toCents(changeAmount), paymentReference, terminalId, actor.userId ?? null, cashierName, note, barcode],
     )
     const saleId = Number(inserted.lastInsertRowid)
     sqliteAdapter.execute('INSERT INTO bill_barcodes (sale_id, barcode) VALUES (?, ?)', [saleId, barcode])
     for (const line of lines) {
-      sqliteAdapter.execute('INSERT INTO pos_sale_lines (sale_id, product_id, name, unit_price, quantity, modifiers_json, line_total, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [saleId, line.productId, line.name, line.unitPrice, line.quantity, JSON.stringify(line.modifiers), line.lineTotal, line.sortOrder])
+      sqliteAdapter.execute('INSERT INTO pos_sale_lines (sale_id, product_id, name, unit_price_cents, quantity, modifiers_json, line_total_cents, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [saleId, line.productId, line.name, toCents(line.unitPrice), line.quantity, JSON.stringify(line.modifiers), toCents(line.lineTotal), line.sortOrder])
     }
+    // Inside the transaction: a sale is never saved without its audit entry.
+    recordAudit({
+      userId: actor.userId,
+      action: 'pos.sale.completed',
+      module: 'pos',
+      recordRef: String(saleId),
+      after: { receiptNo, total, paymentMethod, barcode },
+    })
     return saleId
   })
-
-  recordAudit({
-    userId: actor.userId,
-    action: 'pos.sale.completed',
-    module: 'pos',
-    recordRef: String(sale),
-    after: { receiptNo, total, paymentMethod, barcode },
-  })
+  const receiptNo = receiptNoForDisplay.value
 
   return {
     id: sale,

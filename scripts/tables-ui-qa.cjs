@@ -38,7 +38,7 @@ async function run() {
 
   const database = openDatabase(dbPath)
   runMigrations(database)
-  runSeeds(database)
+  runSeeds(database, { includeDemo: true })
   registerIpcHandlers()
 
   const win = new BrowserWindow({
@@ -115,8 +115,8 @@ async function run() {
 
     await click('[data-nav-key="tables"]')
     await waitFor('Boolean(document.querySelector(".tables-workspace"))', 'tables workspace')
-    await waitFor('document.querySelectorAll(".tables-table-node").length > 0', 'floor tables')
-    const previewTables = await count('.tables-table-node')
+    await waitFor('document.querySelectorAll(".tables-card").length > 0', 'floor tables')
+    const previewTables = await count('.tables-card')
     const previewReservations = await count('.tables-res-row')
     record('Tables page renders the persisted floor plan', previewTables >= 1, `${previewTables} tables in the active zone`)
     record('Reservations panel renders persisted reservations', previewReservations >= 1, `${previewReservations} reservations`)
@@ -244,8 +244,7 @@ async function run() {
 
     closeDatabase()
     win.destroy()
-    app.quit()
-    process.exitCode = report.passed ? 0 : 1
+    app.exit(report.passed ? 0 : 1)
   } catch (error) {
     let snapshot = null
     try {
@@ -271,8 +270,7 @@ async function run() {
     }
     fs.writeFileSync(path.join(artifactsDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
     console.error(error)
-    app.quit()
-    process.exitCode = 1
+    app.exit(1)
   }
 }
 
