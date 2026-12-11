@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "description": "LankaServe RMS is a configurable restaurant management and POS system designed for Sri Lankan restaurants. Built with React, Electron and SQLite, it aims to provide offline-first billing, order management, table management, kitchen order tickets, menu management, cash management and reporting in a modern desktop application.",
   "type": "module",
+  "main": "dist-electron/main/index.js",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/sathyavitharanage200323/Restaurant_POS.git"
@@ -25,6 +26,7 @@
     "electron:dev": "npm run electron:compile && concurrently -k \"npm:dev\" \"wait-on http://localhost:5173 && electron dist-electron/main/index.js\"",
     "build": "tsc -b && vite build",
     "electron:build": "npm run build && npm run electron:compile",
+    "electron:package": "npm run electron:build && electron-builder --win portable --x64",
     "test:foundation": "npm run electron:compile && node scripts/run-foundation-test.cjs",
     "test:ipc": "npm run electron:compile && electron scripts/ipc-smoke.cjs",
     "test:tables": "npm run electron:compile && node scripts/run-tables-test.cjs",
@@ -52,9 +54,41 @@
     "@vitejs/plugin-react": "^6.3.0",
     "concurrently": "^10.0.7",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "wait-on": "^9.5.1"
+  },
+  "build": {
+    "appId": "com.lankaserve.rms",
+    "productName": "LankaServe RMS",
+    "asar": false,
+    "npmRebuild": false,
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "C:/Users/sathy/Documents/exe"
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "database/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/icon.png",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "LankaServe-RMS-${version}-portable.exe"
+    }
   }
 }
