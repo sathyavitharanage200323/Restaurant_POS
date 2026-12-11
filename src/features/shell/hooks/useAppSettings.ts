@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { getElectronApi, unwrap } from '../../../services/ipc'
+import { getElectronApi, unwrap, usingBrowserMock } from '../../../services/ipc'
 
 type SettingsMap = Record<string, unknown>
 
@@ -16,11 +16,13 @@ export function useAppSettings(token: string | null) {
 
   useEffect(() => {
     let active = true
-    if (!token) return () => { active = false }
+    // In a browser tab the mock answers without a session, so demo mode still
+    // shows saved settings instead of the defaults.
+    if (!token && !usingBrowserMock()) return () => { active = false }
 
     void (async () => {
       try {
-        const result = await getElectronApi().settings.get(token)
+        const result = await getElectronApi().settings.get(token ?? '')
         if (active) setSettings({ ...DEFAULT_SETTINGS, ...unwrap(result) })
       } catch {
         if (active) setSettings(DEFAULT_SETTINGS)

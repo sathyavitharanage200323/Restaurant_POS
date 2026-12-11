@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 
 import { AppIcon, type AppIconName } from '../../../components/common/AppIcon'
 import type { AppView } from '../../shell/navigation'
@@ -12,7 +12,6 @@ import type {
   TableStatus,
 } from '../types'
 import {
-  activityLabel,
   formatCurrency,
   formatDateTime,
   formatElapsed,
@@ -56,13 +55,20 @@ interface TableDetailsProps {
   onAssignWaiter: (table: DiningTableRecord, userId: number | null) => void
   onSetGuests: (table: DiningTableRecord, guests: number) => void
   onPrintBill: (order: TableOrderRecord) => void
+  onSendToKds: (order: TableOrderRecord) => void
+  onAddLine: (order: TableOrderRecord, line: { name: string; unitPrice: number; quantity: number; modifier: string | null }) => void
+  onAddFromCatalog: (order: TableOrderRecord) => void
+  onUpdateLineQty: (order: TableOrderRecord, lineId: number, quantity: number) => void
+  onRemoveLine: (order: TableOrderRecord, lineId: number) => void
+  onSetNote: (order: TableOrderRecord, note: string | null) => void
+  onSettle: (order: TableOrderRecord) => void
   onUnmerge: (merge: TableMergeRecord) => void
 }
 
 const TABS: Array<{ key: DetailsTab; label: string }> = [
-  { key: 'order', label: 'Order' },
-  { key: 'details', label: 'Details' },
+  { key: 'order', label: 'Current Order' },
   { key: 'history', label: 'History' },
+  { key: 'details', label: 'Details' },
 ]
 
 const NEXT_STATUS: Record<string, { label: string; status: string; icon: AppIconName }[]> = {
@@ -82,19 +88,12 @@ const NEXT_STATUS: Record<string, { label: string; status: string; icon: AppIcon
   ],
 }
 
-function detailText(value: unknown): string | null {
-  if (value === null || value === undefined || value === '') return null
-  if (typeof value === 'string' || typeof value === 'number') return String(value)
-  return Object.entries(value as Record<string, unknown>)
-    .map(([key, item]) => `${key}: ${String(item)}`)
-    .join(' · ')
-}
 
 export function TableDetails({
   table,
   orders,
   reservations,
-  activities,
+  activities: _activities,
   staff,
   activeMerge,
   canManage,
@@ -116,6 +115,13 @@ export function TableDetails({
   onAssignWaiter,
   onSetGuests,
   onPrintBill,
+  onSendToKds,
+  onAddLine,
+  onAddFromCatalog,
+  onUpdateLineQty,
+  onRemoveLine,
+  onSetNote,
+  onSettle,
   onUnmerge,
 }: TableDetailsProps) {
   const [tab, setTab] = useState<DetailsTab>('order')
@@ -129,10 +135,14 @@ export function TableDetails({
     ['new', 'preparing', 'ready'].includes(order.status),
   )
   const recentOrder = activeOrder ?? tableOrders[0] ?? null
-  const tableActivities = activities.filter((activity) => activity.tableId === table?.id)
+  void _activities
   const tableReservation = reservations.find(
     (reservation) => reservation.id === table?.activeReservationId,
   )
+  const [newItemName, setNewItemName] = useState('')
+  const [newItemPrice, setNewItemPrice] = useState('')
+  const [newItemQty, setNewItemQty] = useState(1)
+  const [noteDraft, setNoteDraft] = useState<string | null>(null)
   const serviceStatus = table ? serviceStatusFor(table, activeOrder) : null
   const sectionWaiterId =
     table !== null
@@ -162,8 +172,8 @@ export function TableDetails({
             {serviceStatus ? <ServiceStatusPill status={serviceStatus} compact /> : null}
           </h2>
           <span>
-            {table.zoneName} · {table.seats} seats
-            {table.waiterName ? ` · ${table.waiterName}` : ' · Unassigned waiter'}
+            {table.zoneName} Â· {table.seats} seats
+            {table.waiterName ? ` Â· ${table.waiterName}` : ' Â· Unassigned waiter'}
           </span>
         </div>
         <button
@@ -239,8 +249,10 @@ export function TableDetails({
                   <div>
                     <strong>{recentOrder.orderNo}</strong>
                     <span>
-                      {recentOrder.customerName ?? 'Walk-in guest'} · {formatTime(recentOrder.createdAt)}
+                      {recentOrder.customerName ?? 'Walk-in guest'} · {formatTime(recentOrder.createdAt)} · {recentOrder.orderType.replace('_', ' ')}
                     </span>
+                    {recentOrder.cashierName ? <span>Cashier: {recentOrder.cashierName}</span> : null}
+                    {recentOrder.note ? <span>Note: {recentOrder.note}</span> : null}
                   </div>
                   <span className={`tables-order-status is-${recentOrder.status}`}>
                     {recentOrder.status}
@@ -256,14 +268,117 @@ export function TableDetails({
                           <strong>{line.name}</strong>
                           {line.modifier ? <small>{line.modifier}</small> : null}
                           <small>
-                            {line.quantity} × {formatCurrency(line.unitPrice)}
+                            {line.quantity} x {formatCurrency(line.unitPrice)}
                           </small>
                         </span>
-                        <span>{formatCurrency(lineTotal(line))}</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {activeOrder && canOperate ? (
+                            <>
+                              <button
+                                type="button"
+                                className="tables-secondary-button"
+                                disabled={busy || line.quantity <= 1}
+                                onClick={() => onUpdateLineQty(recentOrder, line.id, line.quantity - 1)}
+                                title="Decrease quantity"
+                              >
+                                -
+                              </button>
+                              <button
+                                type="button"
+                                className="tables-secondary-button"
+                                disabled={busy}
+                                onClick={() => onUpdateLineQty(recentOrder, line.id, line.quantity + 1)}
+                                title="Increase quantity"
+                              >
+                                +
+                              </button>
+                              <button
+                                type="button"
+                                className="tables-secondary-button"
+                                disabled={busy || recentOrder.lines.length <= 1}
+                                onClick={() => onRemoveLine(recentOrder, line.id)}
+                                title={recentOrder.lines.length <= 1 ? 'An order must keep at least one item' : 'Remove item'}
+                              >
+                                Remove
+                              </button>
+                            </>
+                          ) : null}
+                          <span>{formatCurrency(lineTotal(line))}</span>
+                        </span>
                       </div>
                     ))
                   )}
                 </div>
+                {activeOrder && canOperate ? (
+                  <div className="tables-add-line" style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 0.9fr 0.6fr auto auto', gap: 8 }}>
+                      <input
+                        value={newItemName}
+                        onChange={(e) => setNewItemName(e.target.value)}
+                        placeholder="Item name"
+                        aria-label="New item name"
+                      />
+                      <input
+                        value={newItemPrice}
+                        onChange={(e) => setNewItemPrice(e.target.value)}
+                        placeholder="Price"
+                        inputMode="decimal"
+                        aria-label="New item price"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={newItemQty}
+                        onChange={(e) => setNewItemQty(Number(e.target.value))}
+                        aria-label="New item quantity"
+                      />
+                                            <button
+                        type="button"
+                        className="tables-secondary-button"
+                        disabled={busy}
+                        onClick={() => onAddFromCatalog(recentOrder)}
+                        title="Pick from menu"
+                      >
+                        Menu
+                      </button>
+                      <button
+                        type="button"
+                        className="tables-primary-button"
+                        disabled={busy || newItemName.trim() === '' || newItemPrice.trim() === '' || Number(newItemPrice) < 0}
+                        onClick={() => {
+                          onAddLine(recentOrder, {
+                            name: newItemName.trim(),
+                            unitPrice: Number(newItemPrice),
+                            quantity: Math.max(1, Math.min(99, Math.floor(newItemQty || 1))),
+                            modifier: null,
+                          })
+                          setNewItemName('')
+                          setNewItemPrice('')
+                          setNewItemQty(1)
+                        }}
+                      >
+                        <AppIcon name="plus" size={13} /> Add item
+                      </button>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
+                      <input
+                        value={noteDraft ?? recentOrder.note ?? ''}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                        placeholder="Order note (optional)"
+                        aria-label="Order note"
+                      />
+                      <button
+                        type="button"
+                        className="tables-secondary-button"
+                        disabled={busy}
+                        onClick={() => onSetNote(recentOrder, (noteDraft ?? recentOrder.note ?? '').trim() || null)}
+                      >
+                        Save note
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="tables-order-totals">
                   <div>
                     <span>Subtotal</span>
@@ -279,7 +394,7 @@ export function TableDetails({
                   </div>
                   <div>
                     <span>Discount</span>
-                    <span>− {formatCurrency(recentOrder.discountAmount)}</span>
+                    <span>âˆ’ {formatCurrency(recentOrder.discountAmount)}</span>
                   </div>
                   <div className="is-grand">
                     <span>Grand total</span>
@@ -295,6 +410,26 @@ export function TableDetails({
                   >
                     <AppIcon name="arrowUpRight" size={13} /> View Order
                   </button>
+                  <button
+                    type="button"
+                    className="tables-secondary-button"
+                    onClick={() => onSendToKds(recentOrder)}
+                    disabled={!canOperate || busy || recentOrder.lines.length === 0}
+                    title={canOperate ? 'Send this order to KDS' : 'Sign in with table service access'}
+                  >
+                    <AppIcon name="kitchen" size={13} /> Send to KDS
+                  </button>
+                  {activeOrder ? (
+                    <button
+                      type="button"
+                      className="tables-primary-button"
+                      onClick={() => onSettle(activeOrder)}
+                      disabled={!canOperate || busy || activeOrder.lines.length === 0}
+                      title={canOperate ? 'Settle bill and mark order as paid' : 'Sign in with table service access'}
+                    >
+                      <AppIcon name="check" size={13} /> Settle bill
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="tables-secondary-button"
@@ -435,12 +570,12 @@ export function TableDetails({
               </div>
               <div>
                 <span>Guest</span>
-                <strong>{tableReservation?.customerName ?? '—'}</strong>
+                <strong>{tableReservation?.customerName ?? 'â€”'}</strong>
               </div>
               <div>
                 <span>Seated</span>
                 <strong>
-                  {timersEnabled ? formatElapsed(table.occupancyStartedAt) : table.occupancyStartedAt ? formatTime(table.occupancyStartedAt) : '—'}
+                  {timersEnabled ? formatElapsed(table.occupancyStartedAt) : table.occupancyStartedAt ? formatTime(table.occupancyStartedAt) : 'â€”'}
                 </strong>
               </div>
               <div>
@@ -450,7 +585,7 @@ export function TableDetails({
                     ? formatElapsed(table.lastOrderAt)
                     : table.lastOrderAt
                       ? formatTime(table.lastOrderAt)
-                      : '—'}
+                      : 'â€”'}
                 </strong>
               </div>
               {minChargeEnabled ? (
@@ -483,7 +618,7 @@ export function TableDetails({
                     {staff.map((member) => (
                       <option key={member.id} value={member.id}>
                         {member.fullName}
-                        {member.roles.length > 0 ? ` · ${member.roles.join(', ')}` : ''}
+                        {member.roles.length > 0 ? ` Â· ${member.roles.join(', ')}` : ''}
                       </option>
                     ))}
                   </select>
@@ -520,7 +655,7 @@ export function TableDetails({
             {activeMerge ? (
               <div className="tables-detail-control">
                 <span>
-                  Merged group {activeMerge.mergeNo} · {activeMerge.tableIds.length} tables
+                  Merged group {activeMerge.mergeNo} Â· {activeMerge.tableIds.length} tables
                 </span>
                 <button
                   type="button"
@@ -544,21 +679,26 @@ export function TableDetails({
         ) : null}
 
         {tab === 'history' ? (
-          tableActivities.length === 0 ? (
+          tableOrders.length === 0 ? (
             <div className="tables-empty tables-empty-small">
               <AppIcon name="activity" size={20} />
-              <strong>No activity yet</strong>
-              <span>Status changes and order events will appear here.</span>
+              <strong>No orders yet</strong>
+              <span>Previous orders for this table will appear here.</span>
             </div>
           ) : (
             <ol className="tables-timeline">
-              {tableActivities.slice(0, 30).map((activity) => (
-                <li key={activity.id}>
-                  <span className={`tables-timeline-dot is-${activity.toStatus ?? activity.fromStatus ?? 'info'}`} />
+              {tableOrders.map((order) => (
+                <li key={order.id}>
+                  <span className={`tables-timeline-dot is-${order.status === 'completed' ? 'available' : order.status === 'cancelled' ? 'occupied' : 'reserved'}`} />
                   <div>
-                    <strong>{activityLabel(activity.action)}</strong>
-                    <span>{detailText(activity.detail) ?? `${activity.fromStatus ?? '—'} → ${activity.toStatus ?? '—'}`}</span>
-                    <small>{formatDateTime(activity.createdAt)}</small>
+                    <strong>{order.orderNo} · {formatCurrency(orderTotal(order))}</strong>
+                    <span>
+                      {formatDateTime(order.createdAt)} · {order.lines.length} item{order.lines.length === 1 ? '' : 's'} · {order.paymentStatus}
+                    </span>
+                    <small>
+                      {order.lines.slice(0, 3).map((l) => `${l.quantity}x ${l.name}`).join(', ')}
+                      {order.lines.length > 3 ? ` +${order.lines.length - 3} more` : ''}
+                    </small>
                   </div>
                 </li>
               ))}
@@ -569,17 +709,17 @@ export function TableDetails({
 
       <div className="tables-print-receipt" aria-hidden="true">
         <h1>LankaServe RMS</h1>
-        <p>Table {table.number} · {table.zoneName}</p>
+        <p>Table {table.number} Â· {table.zoneName}</p>
         {recentOrder ? (
           <>
             <p>
-              Order {recentOrder.orderNo} · {formatDateTime(recentOrder.createdAt)}
+              Order {recentOrder.orderNo} Â· {formatDateTime(recentOrder.createdAt)}
             </p>
             <p>{recentOrder.customerName ?? 'Walk-in guest'}</p>
             <hr />
             {recentOrder.lines.map((line) => (
               <p key={line.id}>
-                {line.quantity} × {line.name} — {formatCurrency(lineTotal(line))}
+                {line.quantity} Ã— {line.name} â€” {formatCurrency(lineTotal(line))}
               </p>
             ))}
             <hr />

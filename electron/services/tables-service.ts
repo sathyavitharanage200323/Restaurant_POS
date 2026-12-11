@@ -20,6 +20,7 @@ import {
   toTable,
   toZone,
 } from './tables-shared'
+import type { ZoneRow } from './tables-shared'
 import type {
   CreateTableInput,
   CreateZoneInput,
@@ -503,6 +504,31 @@ export function updateZone(token: unknown, value: unknown): ZoneRecord {
       after: { key: parsed.key, name: parsed.name },
     })
     return toZone(getZone(id)!)
+  })
+}
+
+export function archiveZone(token: unknown, zoneIdValue: unknown, archivedValue: unknown): ZoneRecord {
+  const actor = requireTablesActor(token, 'tables.manage')
+  const zoneId = integer(zoneIdValue, 'Area id')
+  const archived = archivedValue === true
+  return sqliteAdapter.transaction(() => {
+    const zone = getZone(zoneId)
+    if (!zone) throw new AppError('NOT_FOUND', 'Area was not found.')
+    sqliteAdapter.execute(`UPDATE zones SET is_archived = ?, updated_at = datetime('now') WHERE id = ?`, [
+      archived ? 1 : 0,
+      zoneId,
+    ])
+    recordAudit({
+      userId: actor.userId,
+      action: archived ? 'tables.area_archived' : 'tables.area_restored',
+      module: 'tables',
+      recordRef: `zone:${zoneId}`,
+      before: { name: zone.name, isArchived: zone.is_archived === 1 },
+      after: { name: zone.name, isArchived: archived },
+    })
+    const row = sqliteAdapter.queryOne<ZoneRow>('SELECT * FROM zones WHERE id = ?', [zoneId])
+    if (!row) throw new AppError('NOT_FOUND', 'Area was not found after update.')
+    return toZone(row)
   })
 }
 

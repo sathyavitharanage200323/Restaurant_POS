@@ -342,6 +342,9 @@ export function FloorPlan({
           >
             <AppIcon name="plus" size={14} />
           </button>
+          <button type="button" onClick={() => onZoomChange(1)} aria-label="Reset zoom" title="Reset zoom">
+            100%
+          </button>
           <button type="button" onClick={fitToScreen} aria-label="Fit floor plan" title="Fit to screen">
             <AppIcon name="fit" size={14} />
           </button>
@@ -472,6 +475,11 @@ export function FloorPlan({
                       {order ? (
                         <span className="tables-order-flag" title={`Active order ${order.orderNo}`}>
                           <AppIcon name="activity" size={10} />
+                        </span>
+                      ) : null}
+                      {!order && table.activeReservationId !== null ? (
+                        <span className="tables-order-flag" title={`Reservation #${table.activeReservationId}`}>
+                          <AppIcon name="calendar" size={10} />
                         </span>
                       ) : null}
                     </span>

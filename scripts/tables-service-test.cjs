@@ -402,6 +402,59 @@ async function main() {
     )
   })
 
+
+  await test('16. Split bill supports equal and custom amount modes', () => {
+    const snapshot = tablesService.getTablesSnapshot(token)
+    const available = snapshot.tables.find((t) => t.status === 'available')
+    assert.ok(available, 'need an available table')
+    const order = tableOrdersService.openTableOrder(token, {
+      tableId: available.id,
+      customerId: null,
+      reservationId: null,
+      guests: 2,
+      note: 'split mode test',
+    })
+    tableOrdersService.addOrderLine(token, order.id, { name: 'Tea', unitPrice: 100, quantity: 1, modifier: null })
+    tableOrdersService.addOrderLine(token, order.id, { name: 'Cake', unitPrice: 50, quantity: 1, modifier: null })
+    // total 150.00
+    // equal split into 2
+    const eq = tableOrdersService.splitBill(token, order.id, { mode: 'equal', count: 2, labels: ['A', 'B'] })
+    assert.equal(eq.length, 2)
+    const eqSum = Math.round(eq.reduce((n, s) => n + s.amount, 0) * 100) / 100
+    assert.equal(eqSum, 150)
+    assert.equal(eq[0].amount, 75)
+    assert.equal(eq[1].amount, 75)
+
+    // create another order for custom split
+    const available2 = tablesService.getTablesSnapshot(token).tables.find((t) => t.status === 'available')
+    assert.ok(available2, 'need another available table')
+    const order2 = tableOrdersService.openTableOrder(token, {
+      tableId: available2.id,
+      customerId: null,
+      reservationId: null,
+      guests: 2,
+      note: 'custom split test',
+    })
+    tableOrdersService.addOrderLine(token, order2.id, { name: 'Rice', unitPrice: 100, quantity: 1, modifier: null })
+    // total 100
+    const custom = tableOrdersService.splitBill(token, order2.id, {
+      mode: 'custom',
+      splits: [
+        { customerLabel: 'One', amount: 60 },
+        { customerLabel: 'Two', amount: 40 },
+      ],
+    })
+    assert.equal(custom.length, 2)
+    assert.equal(custom[0].amount, 60)
+    assert.equal(custom[1].amount, 40)
+    expectCode(() => tableOrdersService.splitBill(token, order2.id, { mode: 'equal', count: 2 }), 'VALIDATION_ERROR')
+
+    // bad custom total
+    const available3 = tablesService.getTablesSnapshot(token).tables.find((t) => t.status === 'available')
+    const order3 = tableOrdersService.openTableOrder(token, { tableId: available3.id, customerId: null, reservationId: null, guests: 1, note: null })
+    tableOrdersService.addOrderLine(token, order3.id, { name: 'Soda', unitPrice: 100, quantity: 1, modifier: null })
+    expectCode(() => tableOrdersService.splitBill(token, order3.id, { mode: 'custom', splits: [{ customerLabel: 'A', amount: 30 }, { customerLabel: 'B', amount: 30 }] }), 'VALIDATION_ERROR')
+  })
   dbModule.closeDatabase()
 
   const failed = results.filter((result) => !result.ok)

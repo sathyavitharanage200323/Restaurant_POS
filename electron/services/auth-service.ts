@@ -42,6 +42,7 @@ export interface PublicUser {
   id: number
   username: string
   fullName: string
+  roles: string[]
   isActive: boolean
 }
 
@@ -225,6 +226,7 @@ export function listUsers(): PublicUser[] {
       id: user.id,
       username: user.username,
       fullName: user.full_name,
+      roles: getRolesForUser(user.id),
       isActive: user.is_active === 1,
     }))
 }
@@ -298,6 +300,7 @@ export function createUser(
     id: user.id,
     username: user.username,
     fullName: user.full_name,
+    roles: roleKeys,
     isActive: user.is_active === 1,
   }
 }
@@ -328,6 +331,7 @@ export function setUserActive(
     id: before.id,
     username: before.username,
     fullName: before.full_name,
+    roles: getRolesForUser(before.id),
     isActive,
   }
 }

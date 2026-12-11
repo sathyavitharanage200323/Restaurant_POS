@@ -1,10 +1,11 @@
-import { useMemo, useState, type CSSProperties, type FormEvent } from 'react'
+﻿import { useMemo, useState, type FormEvent } from 'react'
 
 import { AppIcon } from '../../../components/common/AppIcon'
 import type {
   CustomerRecord,
   DiningTableRecord,
-  SplitInput,
+  ReservationRecord,
+  SplitBillInput,
   TableFormInput,
   TableOrderRecord,
   TableStaffRecord,
@@ -12,7 +13,7 @@ import type {
   ZoneFormInput,
   ZoneRecord,
 } from '../types'
-import { formatCurrency, initialTimeSelection, lineTotal } from '../utils'
+import { formatCurrency, initialTimeSelection } from '../utils'
 import { Modal } from './Modal'
 
 interface TableDialogProps {
@@ -232,8 +233,10 @@ export function TableDialog({
 }
 
 interface ReservationDialogProps {
+  reservation?: ReservationRecord | null
   customers: CustomerRecord[]
   tables: DiningTableRecord[]
+  zones: ZoneRecord[]
   busy: boolean
   onSave: (input: {
     customerName: string
@@ -242,23 +245,38 @@ interface ReservationDialogProps {
     reservationAt: string
     guests: number
     notes: string | null
+    preferredZoneId: number | null
+    specialRequests: string | null
   }) => void
   onClose: () => void
 }
 
+function toDateTimeLocal(value: string): string {
+  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z')
+  if (Number.isNaN(date.getTime())) return initialTimeSelection()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export function ReservationDialog({
+  reservation = null,
   customers,
   tables,
+  zones,
   busy,
   onSave,
   onClose,
 }: ReservationDialogProps) {
-  const [customerName, setCustomerName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [tableId, setTableId] = useState<number | null>(null)
-  const [reservationAt, setReservationAt] = useState(initialTimeSelection)
-  const [guests, setGuests] = useState(2)
-  const [notes, setNotes] = useState('')
+  const [customerName, setCustomerName] = useState(reservation?.customerName ?? '')
+  const [phone, setPhone] = useState(reservation?.customerPhone ?? '')
+  const [tableId, setTableId] = useState<number | null>(reservation?.tableId ?? null)
+  const [reservationAt, setReservationAt] = useState(
+    reservation ? toDateTimeLocal(reservation.reservationAt) : initialTimeSelection(),
+  )
+  const [guests, setGuests] = useState(reservation?.guests ?? 2)
+  const [preferredZoneId, setPreferredZoneId] = useState<number | null>(reservation?.preferredZoneId ?? null)
+  const [specialRequests, setSpecialRequests] = useState(reservation?.specialRequests ?? '')
+  const [notes, setNotes] = useState(reservation?.notes ?? '')
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -269,13 +287,15 @@ export function ReservationDialog({
       reservationAt: new Date(reservationAt).toISOString(),
       guests,
       notes: notes.trim() || null,
+      preferredZoneId,
+      specialRequests: specialRequests.trim() || null,
     })
   }
 
   return (
     <Modal
-      title="New reservation"
-      subtitle="Guests and tables are stored in SQLite"
+      title={reservation ? `Edit reservation #${reservation.id}` : 'New reservation'}
+      subtitle={reservation ? 'Update guest, time, table or notes' : 'Guests and tables are stored in SQLite'}
       onClose={onClose}
       footer={
         <>
@@ -288,7 +308,7 @@ export function ReservationDialog({
             className="tables-primary-button"
             disabled={busy || customerName.trim() === ''}
           >
-            <AppIcon name="check" size={14} /> Create reservation
+            <AppIcon name="check" size={14} /> {reservation ? 'Save changes' : 'Create reservation'}
           </button>
         </>
       }
@@ -349,10 +369,30 @@ export function ReservationDialog({
               .filter((table) => table.status === 'available' || table.id === tableId)
               .map((table) => (
                 <option key={table.id} value={table.id}>
-                  {table.number} · {table.seats} seats
+                  {table.number} - {table.seats} seats
                 </option>
               ))}
           </select>
+        </label>
+        <label>
+          <span>Preferred area</span>
+          <select
+            value={preferredZoneId ?? ''}
+            onChange={(event) => setPreferredZoneId(event.target.value === '' ? null : Number(event.target.value))}
+          >
+            <option value="">No preference</option>
+            {zones
+              .filter((zone) => !zone.isArchived)
+              .map((zone) => (
+                <option key={zone.id} value={zone.id}>
+                  {zone.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          <span>Special requests</span>
+          <input value={specialRequests} onChange={(event) => setSpecialRequests(event.target.value)} placeholder="Allergies, seating, occasion..." />
         </label>
         <label className="tables-form-wide">
           <span>Notes</span>
@@ -419,7 +459,7 @@ export function TableSelectionDialog({
           <select value={tableId} onChange={(event) => setTableId(Number(event.target.value))}>
             {candidates.map((table) => (
               <option key={table.id} value={table.id}>
-                {table.number} · {table.zoneName} · {table.seats} seats
+                {table.number} Â· {table.zoneName} Â· {table.seats} seats
               </option>
             ))}
           </select>
@@ -498,7 +538,7 @@ export function MergeDialog({ primary, candidates, busy, onConfirm, onClose }: M
 interface SplitDialogProps {
   order: TableOrderRecord
   busy: boolean
-  onConfirm: (splits: SplitInput[]) => void
+  onConfirm: (splits: SplitBillInput) => void
   onClose: () => void
 }
 
@@ -518,14 +558,29 @@ function distribute(lines: TableOrderRecord['lines'], count: number): Record<num
 }
 
 export function SplitDialog({ order, busy, onConfirm, onClose }: SplitDialogProps) {
+  const [mode, setMode] = useState<'items' | 'equal' | 'custom'>('items')
   const [count, setCount] = useState(2)
   const [labels, setLabels] = useState(DEFAULT_LABELS.slice(0, 2))
   const [allocation, setAllocation] = useState(() => distribute(order.lines, 2))
+  const [customAmounts, setCustomAmounts] = useState<number[]>(() => {
+    const total = Math.round((order.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0) + order.serviceCharge + order.taxAmount - order.discountAmount) * 100) / 100
+    const base = Math.floor((total * 100) / 2) / 100
+    const rem = Math.round((total - base * 2) * 100) / 100
+    return [base, Math.round((base + rem) * 100) / 100]
+  })
+
+  const orderTotal = useMemo(() => orderTotalValue(order), [order])
 
   function changeCount(next: number) {
     setCount(next)
-    setLabels(DEFAULT_LABELS.slice(0, next))
+    const nextLabels = DEFAULT_LABELS.slice(0, next)
+    setLabels(nextLabels)
     setAllocation(distribute(order.lines, next))
+    const base = Math.floor((orderTotal * 100) / next) / 100
+    const amounts = Array.from({ length: next }, () => base)
+    const remainder = Math.round((orderTotal - amounts.reduce((s, v) => s + v, 0)) * 100) / 100
+    if (amounts.length > 0) amounts[amounts.length - 1] = Math.round((amounts[amounts.length - 1] + remainder) * 100) / 100
+    setCustomAmounts(amounts)
   }
 
   const totals = useMemo(
@@ -545,8 +600,32 @@ export function SplitDialog({ order, busy, onConfirm, onClose }: SplitDialogProp
     })
   }
 
+  function setLabel(index: number, value: string) {
+    setLabels((current) => current.map((label, i) => (i === index ? value : label)))
+  }
+
+  function setCustomAmount(index: number, value: number) {
+    setCustomAmounts((current) => current.map((amount, i) => (i === index ? value : amount)))
+  }
+
+  const customSum = Math.round(customAmounts.reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0) * 100) / 100
+  const customValid = mode !== 'custom' || (Math.abs(customSum - orderTotal) < 0.01 && customAmounts.every((v) => v > 0))
+  const itemsInvalid = mode === 'items' && totals.some((total) => total <= 0)
+  const invalid = itemsInvalid || !customValid
+
   function submit() {
-    const splits: SplitInput[] = labels.map((label, billIndex) => ({
+    if (mode === 'equal') {
+      onConfirm({ mode: 'equal', count, labels })
+      return
+    }
+    if (mode === 'custom') {
+      onConfirm({
+        mode: 'custom',
+        splits: labels.map((label, index) => ({ customerLabel: label, amount: Number(customAmounts[index] ?? 0) })),
+      })
+      return
+    }
+    const splits = labels.map((label, billIndex) => ({
       customerLabel: label,
       lines: order.lines
         .map((line) => ({
@@ -558,12 +637,10 @@ export function SplitDialog({ order, busy, onConfirm, onClose }: SplitDialogProp
     onConfirm(splits)
   }
 
-  const invalid = totals.some((total) => total <= 0)
-
   return (
     <Modal
       title="Split bill"
-      subtitle={`${order.orderNo} · ${order.lines.length} item lines`}
+      subtitle={`${order.orderNo} ? Total ${formatCurrency(orderTotal)}`}
       size="large"
       onClose={onClose}
       footer={
@@ -575,89 +652,191 @@ export function SplitDialog({ order, busy, onConfirm, onClose }: SplitDialogProp
             type="button"
             className="tables-primary-button"
             onClick={submit}
-            disabled={busy || invalid || order.lines.length === 0}
+            disabled={busy || invalid}
           >
-            <AppIcon name="split" size={14} /> Create bills
+            <AppIcon name="split" size={14} />
+            Create {count} bills
           </button>
         </>
       }
     >
-      <div className="tables-split-count">
-        <span>Number of bills</span>
-        <div className="tables-stepper">
-          <button
-            type="button"
-            onClick={() => changeCount(count - 1)}
-            disabled={count <= 2}
-            aria-label="Remove a bill"
-          >
-            <AppIcon name="minus" size={13} />
-          </button>
-          <strong>{count}</strong>
-          <button
-            type="button"
-            onClick={() => changeCount(count + 1)}
-            disabled={count >= 6}
-            aria-label="Add a bill"
-          >
-            <AppIcon name="plus" size={13} />
-          </button>
-        </div>
-      </div>
-
-      <div className="tables-split-labels">
-        {labels.map((label, index) => (
-          <input
-            key={index}
-            value={label}
-            onChange={(event) =>
-              setLabels((current) => current.map((item, position) => (position === index ? event.target.value : item)))
-            }
-            aria-label={`Bill ${index + 1} name`}
-          />
-        ))}
-      </div>
-
-      <div className="tables-split-table" style={{ '--split-cols': count } as CSSProperties}>
-        <div className="tables-split-row is-head">
-          <span>Item</span>
-          {labels.map((label, index) => (
-            <span key={index}>{label || `Bill ${index + 1}`}</span>
+      <div className="tables-split">
+        <div className="tables-segmented" role="radiogroup" aria-label="Split mode">
+          {(['items', 'equal', 'custom'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={`tables-segmented-button${mode === value ? ' is-active' : ''}`}
+              onClick={() => setMode(value)}
+            >
+              {value === 'items' ? 'By items' : value === 'equal' ? 'Equal' : 'Custom amount'}
+            </button>
           ))}
         </div>
-        {order.lines.map((line) => (
-          <div key={line.id} className="tables-split-row">
-            <span>
-              <strong>{line.name}</strong>
-              <small>{line.quantity} ordered</small>
-            </span>
-            {labels.map((_, index) => (
-              <input
-                key={index}
-                type="number"
-                min={0}
-                max={line.quantity}
-                value={allocation[line.id]?.[index] ?? 0}
-                onChange={(event) => setQuantity(line.id, index, Number(event.target.value))}
-                aria-label={`${line.name} quantity for bill ${index + 1}`}
-              />
+
+        <label className="tables-field" style={{ maxWidth: 220 }}>
+          <span>Number of bills</span>
+          <select value={count} onChange={(event) => changeCount(Number(event.target.value))}>
+            {[2, 3, 4, 5, 6].map((value) => (
+              <option key={value} value={value}>{value} bills</option>
             ))}
+          </select>
+        </label>
+
+        {mode === 'items' ? (
+          <div className="tables-split-grid">
+            <div className="tables-split-head">
+              <span>Item</span>
+              {labels.map((label, index) => (
+                <input key={index} value={label} onChange={(e) => setLabel(index, e.target.value)} />
+              ))}
+            </div>
+            {order.lines.map((line) => (
+              <div key={line.id} className="tables-split-row">
+                <span>
+                  <strong>{line.name}</strong>
+                  <small>{line.quantity} ? {formatCurrency(line.unitPrice)}</small>
+                </span>
+                {labels.map((_, billIndex) => (
+                  <input
+                    key={billIndex}
+                    type="number"
+                    min={0}
+                    max={line.quantity}
+                    value={allocation[line.id]?.[billIndex] ?? 0}
+                    onChange={(event) => setQuantity(line.id, billIndex, Number(event.target.value))}
+                  />
+                ))}
+              </div>
+            ))}
+            <div className="tables-split-foot">
+              <span>Total</span>
+              {totals.map((total, index) => (
+                <strong key={index}>{formatCurrency(total)}</strong>
+              ))}
+            </div>
           </div>
-        ))}
-        <div className="tables-split-row is-total">
-          <span>Bill total</span>
-          {totals.map((total, index) => (
-            <strong key={index}>{formatCurrency(total)}</strong>
-          ))}
+        ) : null}
+
+        {mode === 'equal' ? (
+          <div className="tables-split-grid">
+            <div className="tables-split-head">
+              <span>Bill</span>
+              <span>Amount</span>
+            </div>
+            {labels.map((label, index) => {
+              const amounts = distributeCentsForDisplay(orderTotal, count)
+              return (
+                <div key={index} className="tables-split-row">
+                  <input value={label} onChange={(e) => setLabel(index, e.target.value)} />
+                  <strong>{formatCurrency(amounts[index] ?? 0)}</strong>
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
+
+        {mode === 'custom' ? (
+          <div className="tables-split-grid">
+            <div className="tables-split-head">
+              <span>Bill</span>
+              <span>Amount</span>
+            </div>
+            {labels.map((label, index) => (
+              <div key={index} className="tables-split-row">
+                <input value={label} onChange={(e) => setLabel(index, e.target.value)} />
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={customAmounts[index] ?? 0}
+                  onChange={(e) => setCustomAmount(index, Number(e.target.value))}
+                />
+              </div>
+            ))}
+            <div className="tables-split-foot">
+              <span>Sum (must equal {formatCurrency(orderTotal)})</span>
+              <strong className={Math.abs(customSum - orderTotal) < 0.01 ? '' : 'is-danger'}>{formatCurrency(customSum)}</strong>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  )
+}
+
+function orderTotalValue(order: TableOrderRecord): number {
+  const subtotal = order.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
+  return Math.round((subtotal + order.serviceCharge + order.taxAmount - order.discountAmount) * 100) / 100
+}
+
+function distributeCentsForDisplay(total: number, count: number): number[] {
+  const totalCents = Math.round(total * 100)
+  const base = Math.floor(totalCents / count)
+  let remainder = totalCents - base * count
+  return Array.from({ length: count }, () => {
+    const extra = remainder > 0 ? 1 : 0
+    if (remainder > 0) remainder -= 1
+    return (base + extra) / 100
+  })
+}
+
+interface CatalogPickerProduct {
+  id: string
+  name: string
+  price: number
+  categories?: string[]
+  category?: string
+  code?: string
+}
+
+interface CatalogPickerDialogProps {
+  products: CatalogPickerProduct[]
+  busy: boolean
+  onPick: (item: { name: string; unitPrice: number; quantity: number; modifier: string | null }) => void
+  onClose: () => void
+}
+
+export function CatalogPickerDialog({ products, busy, onPick, onClose }: CatalogPickerDialogProps) {
+  const [query, setQuery] = useState('')
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return products
+    return products.filter((p) => {
+      const cat = (p.categories ?? (p.category ? [p.category] : [])).join(' ').toLowerCase()
+      return p.name.toLowerCase().includes(q) || cat.includes(q) || (p.code ?? '').toLowerCase().includes(q)
+    })
+  }, [products, query])
+
+  return (
+    <Modal title="Add item from menu" subtitle="Sample menu catalog" onClose={onClose} size="large">
+      <div className="tables-catalog-picker">
+        <label className="tables-field">
+          <span>Search menu</span>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or category" />
+        </label>
+        <div className="tables-catalog-list">
+          {filtered.length === 0 ? (
+            <span className="tables-muted">No menu items match.</span>
+          ) : (
+            filtered.map((product) => (
+              <button
+                key={product.id}
+                type="button"
+                className="tables-catalog-item"
+                disabled={busy}
+                onClick={() => onPick({ name: product.name, unitPrice: product.price, quantity: 1, modifier: null })}
+              >
+                <span>
+                  <strong>{product.name}</strong>
+                  <small>{(product.categories ?? (product.category ? [product.category] : [])).join(", ")}</small>
+                </span>
+                <strong>{formatCurrency(product.price)}</strong>
+              </button>
+            ))
+          )}
         </div>
       </div>
-      {invalid ? (
-        <p className="tables-form-error">Every bill must contain at least one item.</p>
-      ) : null}
-      <p className="tables-form-hint">
-        Allocated total: {formatCurrency(totals.reduce((sum, total) => sum + total, 0))} of{' '}
-        {formatCurrency(order.lines.reduce((sum, line) => sum + lineTotal(line), 0))}
-      </p>
     </Modal>
   )
 }
@@ -670,6 +849,7 @@ interface ZoneDialogProps {
   busy: boolean
   onSave: (input: ZoneFormInput) => void
   onDelete: (zone: ZoneRecord) => void
+  onArchive: (zone: ZoneRecord, archived: boolean) => void
   onAssignWaiter: (zone: ZoneRecord, userId: number | null) => void
   onClose: () => void
 }
@@ -690,6 +870,7 @@ export function ZoneDialog({
   busy,
   onSave,
   onDelete,
+  onArchive,
   onAssignWaiter,
   onClose,
 }: ZoneDialogProps) {
@@ -758,7 +939,7 @@ export function ZoneDialog({
               onClick={() => selectZone(zone)}
             >
               <span>
-                <strong>{zone.name}</strong>
+                <strong>{zone.name}{zone.isArchived ? ' (archived)' : ''}</strong>
                 <small>{zone.key}</small>
               </span>
               <AppIcon name="edit" size={12} />
@@ -816,7 +997,15 @@ export function ZoneDialog({
           ) : null}
 
           {editing ? (
-            <div className="tables-form-wide tables-zone-actions">
+            <div className="tables-form-wide tables-zone-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="tables-secondary-button"
+                onClick={() => onArchive(editing, !editing.isArchived)}
+                disabled={busy}
+              >
+                <AppIcon name="box" size={13} /> {editing.isArchived ? 'Restore area' : 'Archive area'}
+              </button>
               <button
                 type="button"
                 className="tables-secondary-button is-danger"

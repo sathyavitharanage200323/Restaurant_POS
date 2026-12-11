@@ -2,23 +2,32 @@ import { ipcMain } from 'electron'
 
 import { handleIpc } from '../services/error-handling'
 import {
-  cancelReservation,
   assignReservation,
+  cancelReservation,
+  checkInReservation,
+  completeReservation,
   createReservation,
   listReservations,
   seatReservation,
+  updateReservation,
 } from '../services/reservations-service'
 import {
+  addOrderLine,
   advanceOrderStatus,
   mergeTables,
   openTableOrder,
   printOrderBill,
+  removeOrderLine,
   reopenOrder,
+  setOrderNote,
+  settleOrder,
   splitBill,
   transferTable,
   unmergeTables,
+  updateOrderLine,
 } from '../services/table-orders-service'
 import {
+  archiveZone,
   assignTableWaiter,
   assignZoneWaiter,
   createTable,
@@ -65,6 +74,9 @@ export function registerTablesIpcHandlers(): void {
   ipcMain.handle('tables:deleteZone', (_event, token: unknown, zoneId: unknown) =>
     handleIpc(() => deleteZone(token, zoneId)),
   )
+  ipcMain.handle('tables:archiveZone', (_event, token: unknown, zoneId: unknown, archived: unknown) =>
+    handleIpc(() => archiveZone(token, zoneId, archived)),
+  )
   ipcMain.handle('tables:assignWaiter', (
     _event,
     token: unknown,
@@ -87,14 +99,23 @@ export function registerTablesIpcHandlers(): void {
   ipcMain.handle('reservations:create', (_event, token: unknown, input: unknown) =>
     handleIpc(() => createReservation(token, input)),
   )
+  ipcMain.handle('reservations:update', (_event, token: unknown, input: unknown) =>
+    handleIpc(() => updateReservation(token, input)),
+  )
   ipcMain.handle('reservations:assign', (
     _event,
     token: unknown,
     reservationId: unknown,
     tableId: unknown,
   ) => handleIpc(() => assignReservation(token, reservationId, tableId)))
+  ipcMain.handle('reservations:checkIn', (_event, token: unknown, reservationId: unknown) =>
+    handleIpc(() => checkInReservation(token, reservationId)),
+  )
   ipcMain.handle('reservations:seat', (_event, token: unknown, reservationId: unknown) =>
     handleIpc(() => seatReservation(token, reservationId)),
+  )
+  ipcMain.handle('reservations:complete', (_event, token: unknown, reservationId: unknown) =>
+    handleIpc(() => completeReservation(token, reservationId)),
   )
   ipcMain.handle('reservations:cancel', (_event, token: unknown, reservationId: unknown) =>
     handleIpc(() => cancelReservation(token, reservationId)),
@@ -111,6 +132,29 @@ export function registerTablesIpcHandlers(): void {
   ) => handleIpc(() => advanceOrderStatus(token, orderId, status)))
   ipcMain.handle('tableOrders:reopen', (_event, token: unknown, orderId: unknown) =>
     handleIpc(() => reopenOrder(token, orderId)),
+  )
+  ipcMain.handle(
+    'tableOrders:addLine',
+    (_event, token: unknown, orderId: unknown, line: unknown) =>
+      handleIpc(() => addOrderLine(token, orderId, line)),
+  )
+  ipcMain.handle(
+    'tableOrders:updateLine',
+    (_event, token: unknown, orderId: unknown, lineId: unknown, patch: unknown) =>
+      handleIpc(() => updateOrderLine(token, orderId, lineId, patch)),
+  )
+  ipcMain.handle(
+    'tableOrders:removeLine',
+    (_event, token: unknown, orderId: unknown, lineId: unknown) =>
+      handleIpc(() => removeOrderLine(token, orderId, lineId)),
+  )
+  ipcMain.handle(
+    'tableOrders:setNote',
+    (_event, token: unknown, orderId: unknown, note: unknown) =>
+      handleIpc(() => setOrderNote(token, orderId, note)),
+  )
+  ipcMain.handle('tableOrders:settle', (_event, token: unknown, orderId: unknown) =>
+    handleIpc(() => settleOrder(token, orderId)),
   )
   ipcMain.handle('tables:transfer', (
     _event,

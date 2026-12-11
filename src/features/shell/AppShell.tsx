@@ -54,7 +54,14 @@ const DEMO_PERMISSIONS = [
   'cash.view',
   'reports.view',
   'users.view',
+  'users.manage',
+  'roles.manage',
   'settings.view',
+  'settings.manage',
+  'features.manage',
+  'backup.create',
+  'backup.restore',
+  'audit.view',
 ]
 
 export function AppShell() {

@@ -4,7 +4,7 @@ import type {
   DiningTableRecord,
   ReservationFormInput,
   ReservationRecord,
-  SplitInput,
+  SplitBillInput,
   TableFormInput,
   TableOrderRecord,
   TablesSnapshot,
@@ -59,6 +59,10 @@ export async function deleteZone(token: string, zoneId: number): Promise<{ delet
   return unwrap(await api().deleteZone(token, zoneId))
 }
 
+export async function archiveZone(token: string, zoneId: number, archived: boolean): Promise<ZoneRecord> {
+  return unwrap(await api().archiveZone(token, zoneId, archived))
+}
+
 export async function assignTableWaiter(
   token: string,
   tableId: number,
@@ -90,6 +94,13 @@ export async function createReservation(
   return unwrap(await api().reservations.create(token, input))
 }
 
+export async function updateReservation(
+  token: string,
+  input: ReservationFormInput & { id: number },
+): Promise<ReservationRecord> {
+  return unwrap(await api().reservations.update(token, input))
+}
+
 export async function assignReservation(
   token: string,
   reservationId: number,
@@ -98,11 +109,25 @@ export async function assignReservation(
   return unwrap(await api().reservations.assign(token, reservationId, tableId))
 }
 
+export async function checkInReservation(
+  token: string,
+  reservationId: number,
+): Promise<ReservationRecord> {
+  return unwrap(await api().reservations.checkIn(token, reservationId))
+}
+
 export async function seatReservation(
   token: string,
   reservationId: number,
 ): Promise<ReservationRecord> {
   return unwrap(await api().reservations.seat(token, reservationId))
+}
+
+export async function completeReservation(
+  token: string,
+  reservationId: number,
+): Promise<ReservationRecord> {
+  return unwrap(await api().reservations.complete(token, reservationId))
 }
 
 export async function cancelReservation(
@@ -156,7 +181,7 @@ export async function mergeTables(
 export async function splitBill(
   token: string,
   orderId: number,
-  splits: SplitInput[],
+  splits: SplitBillInput,
 ): Promise<BillSplitRecord[]> {
   return unwrap(await api().splitBill(token, orderId, splits))
 }
@@ -166,6 +191,50 @@ export async function printOrderBill(
   orderId: number,
 ): Promise<TableOrderRecord> {
   return unwrap(await api().printBill(token, orderId))
+}
+
+export async function sendOrderToKds(
+  token: string,
+  orderId: number,
+): Promise<{ ticketId: number; orderNumber: string }> {
+  return unwrap(await api().orders.sendToKds(token, orderId))
+}
+
+export async function addOrderLine(
+  token: string,
+  orderId: number,
+  line: { name: string; unitPrice: number; quantity: number; modifier: string | null },
+): Promise<TableOrderRecord> {
+  return unwrap(await api().orders.addLine(token, orderId, line))
+}
+
+export async function updateOrderLine(
+  token: string,
+  orderId: number,
+  lineId: number,
+  patch: { quantity?: number; modifier?: string | null; name?: string },
+): Promise<TableOrderRecord> {
+  return unwrap(await api().orders.updateLine(token, orderId, lineId, patch))
+}
+
+export async function removeOrderLine(
+  token: string,
+  orderId: number,
+  lineId: number,
+): Promise<TableOrderRecord> {
+  return unwrap(await api().orders.removeLine(token, orderId, lineId))
+}
+
+export async function setOrderNote(
+  token: string,
+  orderId: number,
+  note: string | null,
+): Promise<TableOrderRecord> {
+  return unwrap(await api().orders.setNote(token, orderId, note))
+}
+
+export async function settleOrder(token: string, orderId: number): Promise<TableOrderRecord> {
+  return unwrap(await api().orders.settle(token, orderId))
 }
 
 export async function unmergeTables(

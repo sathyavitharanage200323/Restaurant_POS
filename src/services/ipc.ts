@@ -8,6 +8,12 @@ export function getElectronApi(): ElectronApi {
   return api ?? browserMock
 }
 
+/** True in a plain browser tab, where settings and other writes are mocked in
+ *  localStorage instead of going through the main process. */
+export function usingBrowserMock(): boolean {
+  return typeof window !== 'undefined' && !window.electronAPI
+}
+
 /** Convert a safe IPC result into a normal value or throw a user-friendly error. */
 export function unwrap<T>(result: IpcResult<T>): T {
   if (!result.ok) {

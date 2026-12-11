@@ -29,6 +29,17 @@ interface FeatureDefinition {
   dependencies: string[]
 }
 
+interface AuditEntry {
+  id: number
+  userId: number | null
+  action: string
+  module: string
+  recordRef: string | null
+  before: unknown
+  after: unknown
+  createdAt: string
+}
+
 // Only these explicit functions are available to React.
 // No database object, no filesystem, no Node.js modules, no arbitrary SQL.
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -50,18 +61,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
       id: number
       username: string
       fullName: string
+      roles: string[]
       isActive: boolean
     }>>> => ipcRenderer.invoke('auth:listUsers', token),
     createUser: (
       token: string,
       input: { username: string; fullName: string; password: string; roleKeys: string[] },
-    ): Promise<IpcResult<{ id: number; username: string; fullName: string; isActive: boolean }>> =>
+    ): Promise<IpcResult<{ id: number; username: string; fullName: string; roles: string[]; isActive: boolean }>> =>
       ipcRenderer.invoke('auth:createUser', token, input),
     setUserActive: (
       token: string,
       userId: number,
       isActive: boolean,
-    ): Promise<IpcResult<{ id: number; username: string; fullName: string; isActive: boolean }>> =>
+    ): Promise<IpcResult<{ id: number; username: string; fullName: string; roles: string[]; isActive: boolean }>> =>
       ipcRenderer.invoke('auth:setUserActive', token, userId, isActive),
   },
 
@@ -104,7 +116,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   audit: {
-    list: (token: string, limit?: number): Promise<IpcResult<unknown[]>> =>
+    list: (token: string, limit?: number): Promise<IpcResult<AuditEntry[]>> =>
       ipcRenderer.invoke('audit:list', token, limit ?? 100),
   },
 
@@ -152,6 +164,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('tables:updateZone', token, input),
     deleteZone: (token: string, zoneId: number): Promise<IpcResult<{ deleted: boolean }>> =>
       ipcRenderer.invoke('tables:deleteZone', token, zoneId),
+    archiveZone: (token: string, zoneId: number, archived: boolean): Promise<IpcResult<ZoneRecord>> =>
+      ipcRenderer.invoke('tables:archiveZone', token, zoneId, archived),
     assignWaiter: (
       token: string,
       tableId: number,
@@ -174,14 +188,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     reservations: {
       create: (token: string, input: unknown): Promise<IpcResult<ReservationRecord>> =>
         ipcRenderer.invoke('reservations:create', token, input),
+      update: (token: string, input: unknown): Promise<IpcResult<ReservationRecord>> =>
+        ipcRenderer.invoke('reservations:update', token, input),
       assign: (
         token: string,
         reservationId: number,
         tableId: number,
       ): Promise<IpcResult<ReservationRecord>> =>
         ipcRenderer.invoke('reservations:assign', token, reservationId, tableId),
+      checkIn: (token: string, reservationId: number): Promise<IpcResult<ReservationRecord>> =>
+        ipcRenderer.invoke('reservations:checkIn', token, reservationId),
       seat: (token: string, reservationId: number): Promise<IpcResult<ReservationRecord>> =>
         ipcRenderer.invoke('reservations:seat', token, reservationId),
+      complete: (token: string, reservationId: number): Promise<IpcResult<ReservationRecord>> =>
+        ipcRenderer.invoke('reservations:complete', token, reservationId),
       cancel: (token: string, reservationId: number): Promise<IpcResult<ReservationRecord>> =>
         ipcRenderer.invoke('reservations:cancel', token, reservationId),
     },
@@ -197,6 +217,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.invoke('tableOrders:advance', token, orderId, status),
       reopen: (token: string, orderId: number): Promise<IpcResult<TableOrderRecord>> =>
         ipcRenderer.invoke('tableOrders:reopen', token, orderId),
+      addLine: (token: string, orderId: number, line: unknown): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:addLine', token, orderId, line),
+      updateLine: (
+        token: string,
+        orderId: number,
+        lineId: number,
+        patch: unknown,
+      ): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:updateLine', token, orderId, lineId, patch),
+      removeLine: (token: string, orderId: number, lineId: number): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:removeLine', token, orderId, lineId),
+      setNote: (token: string, orderId: number, note: string | null): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:setNote', token, orderId, note),
+      settle: (token: string, orderId: number): Promise<IpcResult<TableOrderRecord>> =>
+        ipcRenderer.invoke('tableOrders:settle', token, orderId),
+      sendToKds: (token: string, orderId: number): Promise<IpcResult<{ ticketId: number; orderNumber: string }>> =>
+        ipcRenderer.invoke('kds:sendOrder', token, { orderId }),
     },
 
     transfer: (

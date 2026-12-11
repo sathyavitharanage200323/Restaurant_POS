@@ -34,6 +34,16 @@ function integer(value: unknown, label: string): number {
   return value
 }
 
+/** Audit columns are stored as JSON text; a corrupt row must not break the list. */
+function parseStoredJson(value: string | null): unknown {
+  if (value === null) return null
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return null
+  }
+}
+
 function backupDirectory(): string {
   const configured = getSettings()['system.backupLocation']
   if (typeof configured === 'string' && configured.trim().length > 0) {
@@ -194,7 +204,16 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('audit:list', (_event, token: unknown, limit: unknown) =>
     handleIpc(() => {
       requirePermission(token, 'audit.view')
-      return listAudit(typeof limit === 'number' ? limit : 100)
+      return listAudit(typeof limit === 'number' ? limit : 100).map((row) => ({
+        id: row.id,
+        userId: row.user_id,
+        action: row.action,
+        module: row.module,
+        recordRef: row.record_ref,
+        before: parseStoredJson(row.before_json),
+        after: parseStoredJson(row.after_json),
+        createdAt: row.created_at,
+      }))
     }),
   )
 
@@ -551,7 +570,12 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('kds:sendOrder', (_event, token: unknown, input: unknown) =>
     handleIpcAsync(async () => {
-      requirePermission(token, 'kitchen.view')
+      // Allow kitchen staff or table operators to send a ticket.
+      try {
+        requirePermission(token, 'kitchen.view')
+      } catch {
+        requirePermission(token, 'tables.operate')
+      }
       const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, any>
       const orderId = payload.orderId ?? 0
 

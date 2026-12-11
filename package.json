@@ -29,10 +29,12 @@
     "test:ipc": "npm run electron:compile && electron scripts/ipc-smoke.cjs",
     "test:tables": "npm run electron:compile && node scripts/run-tables-test.cjs",
     "test:pos": "npm run electron:compile && node scripts/run-pos-sales-test.cjs",
+    "test:settings": "npm run electron:compile && node scripts/run-settings-test.cjs",
     "test:time": "node scripts/time-format-test.cjs",
     "test:tables:ui": "npm run electron:build && electron scripts/tables-ui-qa.cjs",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:tables:lines": "node scripts/run-tables-order-lines-test.cjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

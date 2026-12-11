@@ -40,6 +40,26 @@ export function useTablesData(token: string | null) {
     void load()
   }, [load])
 
+  // Live refresh: keep the floor in sync when another window/process mutates data.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return
+      void load()
+    }
+    const onFocus = () => { void load() }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = window.setInterval(refresh, 15000)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.clearInterval(timer)
+    }
+  }, [load])
+
   const mutate = useCallback(
     async (work: () => Promise<unknown>): Promise<MutationResult> => {
       setBusy(true)

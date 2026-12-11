@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Browser development mock for ElectronApi.
  *
  * Used automatically when window.electronAPI is not present (i.e. running
@@ -8,13 +8,14 @@
  */
 
 import type { ElectronApi, AuthIdentity, IpcResult } from '../types/electron-api'
-import type { TablesSnapshot, TablesSummary } from '../features/tables/types'
+import type { TablesSnapshot } from '../features/tables/types'
+import { SAMPLE_TABLES_SNAPSHOT } from '../features/tables/data/sampleData'
 
-// ── Storage keys ────────────────────────────────────────────────────────────
+// Î“Ã¶Ã‡Î“Ã¶Ã‡ Storage keys Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡
 const USERS_KEY = 'mock_users'
 const SESSIONS_KEY = 'mock_sessions'
 
-// ── Tiny types ───────────────────────────────────────────────────────────────
+// Î“Ã¶Ã‡Î“Ã¶Ã‡ Tiny types Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡
 interface StoredUser {
   id: number
   username: string
@@ -27,7 +28,7 @@ interface StoredUser {
 
 type SessionStore = Record<string, AuthIdentity>
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// Î“Ã¶Ã‡Î“Ã¶Ã‡ Helpers Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡Î“Ã¶Ã‡
 function readUsers(): StoredUser[] {
   try {
     return JSON.parse(localStorage.getItem(USERS_KEY) ?? '[]') as StoredUser[]
@@ -64,44 +65,53 @@ function fail(error: string): IpcResult<never> {
   return { ok: false, error }
 }
 
-// ── Empty tables snapshot ────────────────────────────────────────────────────
-const EMPTY_SUMMARY: TablesSummary = {
-  total: 0,
-  available: 0,
-  occupied: 0,
-  reserved: 0,
-  cleaning: 0,
-  free: 0,
-  ordered: 0,
-  billPrinted: 0,
-  paid: 0,
-  activeOrders: 0,
-  upcomingReservations: 0,
+
+function readJson<T>(key: string, fallback: T): T {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback } catch { return fallback }
+}
+function writeJson(key: string, value: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* ignore */ }
+}
+const TABLES_MOCK_KEY = 'mock_tables_snapshot'
+
+function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)) }
+
+function readTablesSnapshot(): TablesSnapshot {
+  const stored = readJson<TablesSnapshot | null>(TABLES_MOCK_KEY, null)
+  if (stored && Array.isArray(stored.tables) && Array.isArray(stored.zones)) return stored
+  const seed = clone(SAMPLE_TABLES_SNAPSHOT)
+  writeJson(TABLES_MOCK_KEY, seed)
+  return seed
 }
 
-const DEMO_CUSTOMERS: TablesSnapshot['customers'] = [
-  { id: 1, name: 'Nimal Perera', phone: '077-123-4567', email: 'nimal.perera@example.com', notes: 'Prefers window seating.', orderCount: 0, lastOrderAt: null },
-  { id: 2, name: 'Kavindi Fernando', phone: '071-555-0182', email: 'kavindi.f@example.com', notes: 'Regular lunch customer.', orderCount: 0, lastOrderAt: null },
-  { id: 3, name: 'Ruwan Silva', phone: '076-222-3344', email: null, notes: 'Allergic to peanuts.', orderCount: 0, lastOrderAt: null },
-  { id: 4, name: 'Priya Wickramasinghe', phone: '075-888-9012', email: 'priya.w@example.com', notes: 'Birthday reservations; prefers quiet corner.', orderCount: 0, lastOrderAt: null },
-  { id: 5, name: 'Sunil Jayawardena', phone: '070-444-7788', email: 'sunil.j@example.com', notes: null, orderCount: 0, lastOrderAt: null },
-]
-
-const EMPTY_TABLES: TablesSnapshot = {
-  zones: [],
-  tables: [],
-  customers: DEMO_CUSTOMERS,
-  reservations: [],
-  orders: [],
-  activities: [],
-  splits: [],
-  merges: [],
-  staff: [],
-  waiterSections: [],
-  summary: EMPTY_SUMMARY,
+function writeTablesSnapshot(snapshot: TablesSnapshot): void {
+  writeJson(TABLES_MOCK_KEY, snapshot)
 }
 
-// ── The mock ─────────────────────────────────────────────────────────────────
+function nextId(items: Array<{ id: number }>): number {
+  return items.reduce((max, item) => Math.max(max, item.id), 0) + 1
+}
+
+function touchSummary(snapshot: TablesSnapshot): void {
+  const tables = snapshot.tables as any[]
+  const orders = snapshot.orders as any[]
+  const reservations = snapshot.reservations as any[]
+  const activeOrders = orders.filter((o) => !['completed', 'cancelled', 'refunded', 'merged', 'split'].includes(o.status))
+  snapshot.summary = {
+    total: tables.length,
+    available: tables.filter((t) => t.status === 'available').length,
+    occupied: tables.filter((t) => t.status === 'occupied').length,
+    reserved: tables.filter((t) => t.status === 'reserved').length,
+    cleaning: tables.filter((t) => t.status === 'cleaning').length,
+    free: tables.filter((t) => t.status === 'available').length,
+    ordered: activeOrders.filter((o) => ['new', 'preparing', 'ready'].includes(o.status)).length,
+    billPrinted: activeOrders.filter((o) => !!o.billPrintedAt).length,
+    paid: orders.filter((o) => o.paymentStatus === 'paid').length,
+    activeOrders: activeOrders.length,
+    upcomingReservations: reservations.filter((r) => r.status === 'upcoming').length,
+  } as any
+}
+
 export const browserMock: ElectronApi = {
   auth: {
     async hashPolicy() {
@@ -195,6 +205,8 @@ export const browserMock: ElectronApi = {
           id: u.id,
           username: u.username,
           fullName: u.fullName,
+          roles: u.roles,
+          permissions: u.permissions ?? [],
           isActive: u.isActive,
         })),
       )
@@ -213,7 +225,7 @@ export const browserMock: ElectronApi = {
         isActive: true,
       }
       writeUsers([...users, user])
-      return ok({ id: user.id, username: user.username, fullName: user.fullName, isActive: true })
+      return ok({ id: user.id, username: user.username, fullName: user.fullName, roles: user.roles, permissions: user.permissions ?? [], isActive: true })
     },
 
     async setUserActive(_token, userId, isActive) {
@@ -221,7 +233,7 @@ export const browserMock: ElectronApi = {
       writeUsers(users)
       const updated = users.find((u) => u.id === userId)
       if (!updated) return fail('User not found.')
-      return ok({ id: updated.id, username: updated.username, fullName: updated.fullName, isActive: updated.isActive })
+      return ok({ id: updated.id, username: updated.username, fullName: updated.fullName, roles: updated.roles, permissions: updated.permissions ?? [], isActive: updated.isActive })
     },
   },
 
@@ -297,94 +309,57 @@ export const browserMock: ElectronApi = {
   },
 
   tables: {
-    async list() {
-      return ok(EMPTY_TABLES)
+    async list() { return ok(readTablesSnapshot()) },
+    async preview() { return ok(readTablesSnapshot()) },
+    async create(_token: string, input: any) {
+      const snap = readTablesSnapshot(); const id = nextId(snap.tables)
+      const zone: any = snap.zones.find((z:any) => z.id === input.zoneId) ?? snap.zones[0]
+      const table: any = { id, number: input.number, shape: input.shape ?? 'square', seats: input.seats ?? 4, zoneId: zone?.id ?? 1, zoneName: zone?.name ?? 'Indoor', zoneKey: zone?.key ?? 'indoor', status: input.status ?? 'available', x: input.x ?? 40, y: input.y ?? 40, width: input.width ?? 96, height: input.height ?? 96, waiterUserId: input.waiterUserId ?? null, waiterName: input.waiterName ?? null, occupancyStartedAt: null, lastOrderAt: null, guests: input.guests ?? 0, minCharge: input.minCharge ?? 0, activeReservationId: null, notes: input.notes ?? null }
+      snap.tables.push(table); touchSummary(snap); writeTablesSnapshot(snap); return ok(table)
     },
-    async preview() {
-      return ok(EMPTY_TABLES)
-    },
-    async create() {
-      return fail('Not supported in browser mode.')
-    },
-    async update() {
-      return fail('Not supported in browser mode.')
-    },
-    async delete() {
-      return fail('Not supported in browser mode.')
-    },
-    async setStatus() {
-      return fail('Not supported in browser mode.')
-    },
-    async saveLayout() {
-      return ok([])
-    },
-    async createZone() {
-      return fail('Not supported in browser mode.')
-    },
-    async updateZone() {
-      return fail('Not supported in browser mode.')
-    },
-    async deleteZone() {
-      return fail('Not supported in browser mode.')
-    },
-    async assignWaiter() {
-      return fail('Not supported in browser mode.')
-    },
-    async assignZoneWaiter() {
-      return fail('Not supported in browser mode.')
-    },
-    async setGuests() {
-      return fail('Not supported in browser mode.')
-    },
+    async update(_token: string, input: any) { const snap=readTablesSnapshot(); const t:any=snap.tables.find((x:any)=>x.id===input.id); if(!t) return fail('Table not found.'); Object.assign(t,{ number: input.number ?? t.number, shape: input.shape ?? t.shape, seats: input.seats ?? t.seats, zoneId: input.zoneId ?? t.zoneId, status: input.status ?? t.status, x: input.x ?? t.x, y: input.y ?? t.y, width: input.width ?? t.width, height: input.height ?? t.height, waiterName: input.waiterName ?? t.waiterName, minCharge: input.minCharge ?? t.minCharge, notes: input.notes ?? t.notes }); const z:any=snap.zones.find((z:any)=>z.id===t.zoneId); if(z){ t.zoneName=z.name; t.zoneKey=z.key } touchSummary(snap); writeTablesSnapshot(snap); return ok(t) },
+    async delete(_token: string, id: number) { const snap=readTablesSnapshot(); snap.tables = snap.tables.filter((t:any)=>t.id!==id) as any; touchSummary(snap); writeTablesSnapshot(snap); return ok({deleted:true}) },
+    async setStatus(_token: string, tableId: number, status: any) { const snap=readTablesSnapshot(); const t:any=snap.tables.find((x:any)=>x.id===tableId); if(!t) return fail('Table not found.'); t.status=status; if(status==='available'){t.guests=0; t.occupancyStartedAt=null} if(status==='occupied' && !t.occupancyStartedAt) t.occupancyStartedAt=new Date().toISOString(); touchSummary(snap); writeTablesSnapshot(snap); return ok(t) },
+    async saveLayout(_token: string, positions: any[]) { const snap=readTablesSnapshot(); for(const p of positions||[]){ const t:any=snap.tables.find((x:any)=>x.id===p.id); if(t){ Object.assign(t,{x:p.x,y:p.y,width:p.width,height:p.height}) } } writeTablesSnapshot(snap); return ok(snap.tables) },
+    async createZone(_token: string, input: any) { const snap=readTablesSnapshot(); const z:any={id:nextId(snap.zones), key:(input.key||input.name||'zone').toLowerCase().replace(/[^a-z0-9]+/g,'_'), name:input.name, description:input.description??null, sortOrder:input.sortOrder??snap.zones.length+1, isArchived:false}; snap.zones.push(z); writeTablesSnapshot(snap); return ok(z) },
+    async updateZone(_token: string, input: any) { const snap=readTablesSnapshot(); const z:any=snap.zones.find((x:any)=>x.id===input.id); if(!z) return fail('Zone not found.'); Object.assign(z,{name:input.name, description:input.description??null, sortOrder:input.sortOrder??z.sortOrder}); writeTablesSnapshot(snap); return ok(z) },
+    async deleteZone(_token: string, zoneId: number) { const snap=readTablesSnapshot(); if(snap.tables.some((t:any)=>t.zoneId===zoneId)) return fail('Move or remove tables in this area first.'); snap.zones=snap.zones.filter((z:any)=>z.id!==zoneId) as any; writeTablesSnapshot(snap); return ok({deleted:true}) },
+    async archiveZone(_token: string, zoneId: number, archived: boolean) { const snap=readTablesSnapshot(); const z:any=snap.zones.find((x:any)=>x.id===zoneId); if(!z) return fail('Zone not found.'); z.isArchived=!!archived; writeTablesSnapshot(snap); return ok(z) },
+    async assignWaiter(_token: string, tableId: number, userId: number | null) { const snap=readTablesSnapshot(); const t:any=snap.tables.find((x:any)=>x.id===tableId); if(!t) return fail('Table not found.'); const staff:any=snap.staff.find((s:any)=>s.id===userId); t.waiterUserId=userId??null; t.waiterName=staff?.fullName??null; writeTablesSnapshot(snap); return ok(t) },
+    async assignZoneWaiter(_token: string, zoneId: number, userId: number | null) { return ok({ zoneId, userId, tablesUpdated: 0 }) },
+    async setGuests(_token: string, tableId: number, guests: number) { const snap=readTablesSnapshot(); const t:any=snap.tables.find((x:any)=>x.id===tableId); if(!t) return fail('Table not found.'); t.guests=guests; writeTablesSnapshot(snap); return ok(t) },
     reservations: {
-      async create() {
-        return fail('Not supported in browser mode.')
-      },
-      async assign() {
-        return fail('Not supported in browser mode.')
-      },
-      async seat() {
-        return fail('Not supported in browser mode.')
-      },
-      async cancel() {
-        return fail('Not supported in browser mode.')
-      },
+      async create(_token: string, input: any) { const snap=readTablesSnapshot(); const id=nextId(snap.reservations); const zone:any=snap.zones.find((z:any)=>z.id===input.preferredZoneId); const table:any=snap.tables.find((t:any)=>t.id===input.tableId); const rec:any={id, customerId:1, customerName:input.customerName, customerPhone:input.phone??null, tableId:input.tableId??null, tableName:table?.number??null, reservationAt:input.reservationAt, guests:input.guests, status:'upcoming', paymentStatus:'pending', notes:input.notes??null, checkedInAt:null, preferredZoneId:input.preferredZoneId??null, preferredZoneName:zone?.name??null, specialRequests:input.specialRequests??null}; snap.reservations.unshift(rec); if(table){ table.status='reserved'; table.activeReservationId=id; } touchSummary(snap); writeTablesSnapshot(snap); return ok(rec) },
+      async update(_token: string, input: any) { const snap=readTablesSnapshot(); const r:any=snap.reservations.find((x:any)=>x.id===input.id); if(!r) return fail('Reservation not found.'); const zone:any=snap.zones.find((z:any)=>z.id===input.preferredZoneId); const table:any=snap.tables.find((t:any)=>t.id===input.tableId); Object.assign(r,{customerName:input.customerName, customerPhone:input.phone??null, tableId:input.tableId??null, tableName:table?.number??null, reservationAt:input.reservationAt, guests:input.guests, notes:input.notes??null, preferredZoneId:input.preferredZoneId??null, preferredZoneName:zone?.name??null, specialRequests:input.specialRequests??null}); writeTablesSnapshot(snap); return ok(r) },
+      async assign(_token: string, reservationId: number, tableId: number) { const snap=readTablesSnapshot(); const r:any=snap.reservations.find((x:any)=>x.id===reservationId); if(!r) return fail('Reservation not found.'); r.tableId=tableId; const t:any=snap.tables.find((x:any)=>x.id===tableId); r.tableName=t?.number??null; if(t){t.status='reserved'; t.activeReservationId=r.id;} touchSummary(snap); writeTablesSnapshot(snap); return ok(r) },
+      async checkIn(_token: string, reservationId: number) { const snap=readTablesSnapshot(); const r:any=snap.reservations.find((x:any)=>x.id===reservationId); if(!r) return fail('Reservation not found.'); r.checkedInAt=new Date().toISOString(); writeTablesSnapshot(snap); return ok(r) },
+      async seat(_token: string, reservationId: number) { const snap=readTablesSnapshot(); const r:any=snap.reservations.find((x:any)=>x.id===reservationId); if(!r) return fail('Reservation not found.'); r.status='seated'; const t:any=snap.tables.find((x:any)=>x.id===r.tableId); if(t){t.status='occupied'; t.activeReservationId=null; t.occupancyStartedAt=new Date().toISOString(); t.guests=r.guests;} touchSummary(snap); writeTablesSnapshot(snap); return ok(r) },
+      async complete(_token: string, reservationId: number) { const snap=readTablesSnapshot(); const r:any=snap.reservations.find((x:any)=>x.id===reservationId); if(!r) return fail('Reservation not found.'); r.status='completed'; touchSummary(snap); writeTablesSnapshot(snap); return ok(r) },
+      async cancel(_token: string, reservationId: number) { const snap=readTablesSnapshot(); const r:any=snap.reservations.find((x:any)=>x.id===reservationId); if(!r) return fail('Reservation not found.'); r.status='cancelled'; const t:any=snap.tables.find((x:any)=>x.id===r.tableId); if(t && t.activeReservationId===r.id){ t.activeReservationId=null; if(t.status==='reserved') t.status='available'; } touchSummary(snap); writeTablesSnapshot(snap); return ok(r) },
     },
     orders: {
-      async open() {
-        return fail('Not supported in browser mode.')
-      },
-      async advance() {
-        return fail('Not supported in browser mode.')
-      },
-      async reopen() {
-        return fail('Not supported in browser mode.')
-      },
+      async open(_token: string, input: any) { const snap=readTablesSnapshot(); const id=nextId(snap.orders); const table:any=snap.tables.find((t:any)=>t.id===input.tableId); const order:any={id, orderNo:'DEMO-' + String(id).padStart(6,'0'), tableId:input.tableId??null, tableName:table?.number??null, customerId:input.customerId??null, customerName:null, reservationId:input.reservationId??null, orderType:'dine_in', status:'new', paymentStatus:'unpaid', paymentMethod:null, cashierName:'Demo', discountAmount:0, serviceCharge:0, taxAmount:0, note:input.note??null, isSplit:false, mergedIntoOrderId:null, createdAt:new Date().toISOString(), billPrintedAt:null, completedAt:null, lines:[]}; snap.orders.unshift(order); if(table){ table.status='occupied'; table.occupancyStartedAt=table.occupancyStartedAt||new Date().toISOString(); table.lastOrderAt=new Date().toISOString(); if(input.guests) table.guests=input.guests; } touchSummary(snap); writeTablesSnapshot(snap); return ok(order) },
+      async advance(_token: string, orderId: number, status: any) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.status=status; if(status==='completed'){ o.completedAt=new Date().toISOString(); o.paymentStatus='paid'; const t:any=snap.tables.find((x:any)=>x.id===o.tableId); if(t){ t.status='cleaning'; t.guests=0; t.occupancyStartedAt=null; } } touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
+      async reopen(_token: string, orderId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.status='new'; o.completedAt=null; o.paymentStatus='unpaid'; touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
+      async addLine(_token: string, orderId: number, line: any) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); const allLines=snap.orders.flatMap((x:any)=>x.lines||[]); const id=nextId(allLines.length?allLines:[{id:1000}]); o.lines.push({id, orderId, name:line.name, unitPrice:line.unitPrice, quantity:line.quantity, modifier:line.modifier??null, imageRef:null, sortOrder:o.lines.length}); writeTablesSnapshot(snap); return ok(o) },
+      async updateLine(_token: string, _orderId: number, lineId: number, patch: any) { const snap=readTablesSnapshot(); for(const o of snap.orders as any[]){ const l=(o.lines||[]).find((x:any)=>x.id===lineId); if(l){ if(patch.quantity!=null) l.quantity=patch.quantity; if(patch.unitPrice!=null) l.unitPrice=patch.unitPrice; if(patch.name!=null) l.name=patch.name; writeTablesSnapshot(snap); return ok(o); } } return fail('Line not found.') },
+      async removeLine(_token: string, _orderId: number, lineId: number) { const snap=readTablesSnapshot(); for(const o of snap.orders as any[]){ const idx=(o.lines||[]).findIndex((x:any)=>x.id===lineId); if(idx>=0){ if(o.lines.length<=1) return fail('An order must keep at least one item.'); o.lines.splice(idx,1); writeTablesSnapshot(snap); return ok(o); } } return fail('Line not found.') },
+      async setNote(_token: string, orderId: number, note: string | null) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.note=note; writeTablesSnapshot(snap); return ok(o) },
+      async settle(_token: string, orderId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.status='completed'; o.paymentStatus='paid'; o.completedAt=new Date().toISOString(); const t:any=snap.tables.find((x:any)=>x.id===o.tableId); if(t){ t.status='cleaning'; t.guests=0; t.occupancyStartedAt=null; } touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
+      async sendToKds() { return ok({ sent: true, ticketId: 1, orderNumber: 'DEMO' }) },
     },
-    async transfer() {
-      return fail('Not supported in browser mode.')
-    },
-    async merge() {
-      return fail('Not supported in browser mode.')
-    },
-    async splitBill() {
-      return fail('Not supported in browser mode.')
-    },
-    async printBill() {
-      return fail('Not supported in browser mode.')
-    },
-    async unmerge() {
-      return fail('Not supported in browser mode.')
-    },
+    async transfer(_token: string, sourceTableId: number, destinationTableId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.tableId===sourceTableId && !['completed','cancelled'].includes(x.status)); if(!o) return fail('No active order.'); const from:any=snap.tables.find((t:any)=>t.id===sourceTableId); const to:any=snap.tables.find((t:any)=>t.id===destinationTableId); if(!to) return fail('Table not found.'); o.tableId=destinationTableId; o.tableName=to.number; if(from){from.status='available'; from.guests=0; from.occupancyStartedAt=null;} to.status='occupied'; to.occupancyStartedAt=to.occupancyStartedAt||new Date().toISOString(); touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
+    async merge(_token: string, primaryTableId: number, _tableIds: number[]) { const snap=readTablesSnapshot(); const order:any=snap.orders.find((o:any)=>o.tableId===primaryTableId && !['completed','cancelled'].includes(o.status)); if(!order) return fail('No active order to merge.'); return ok(order) },
+    async splitBill() { return fail('Split is not supported in browser demo mode.') },
+    async printBill(_token: string, orderId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.billPrintedAt=new Date().toISOString(); writeTablesSnapshot(snap); return ok(o) },
+    async unmerge() { return fail('Unmerge is not supported in browser demo mode.') },
   },
 
   printer: {
-    // Browser preview has no printer bridge; the dialog falls back to window.print().
     async printReceipt(input: { paperWidth: '58' | '80'; heightMm: number }) {
-      return ok({ printed: false, reason: 'No printer bridge in browser mode.', paperWidth: input.paperWidth, heightMm: input.heightMm })
+      return ok({ printed: false, reason: 'Printing is not available in browser demo mode.', paperWidth: input.paperWidth, heightMm: input.heightMm })
     },
   },
-
   pos: {
     async createSale(_token: string, input: unknown) {
       const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>

@@ -43,6 +43,9 @@ jobs:
       - name: Money and numbering tests
         run: npm run test:pos
 
+      - name: Settings and admin tests
+        run: npm run test:settings
+
       - name: Time formatting tests
         run: npm run test:time
 

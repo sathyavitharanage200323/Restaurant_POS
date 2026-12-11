@@ -22,7 +22,19 @@ export interface PublicUser {
   id: number
   username: string
   fullName: string
+  roles: string[]
   isActive: boolean
+}
+
+export interface AuditEntry {
+  id: number
+  userId: number | null
+  action: string
+  module: string
+  recordRef: string | null
+  before: unknown
+  after: unknown
+  createdAt: string
 }
 
 export interface RoleInfo {
@@ -130,7 +142,7 @@ export interface ElectronApi {
     ): Promise<IpcResult<Record<string, unknown>>>
   }
   audit: {
-    list(token: string, limit?: number): Promise<IpcResult<unknown[]>>
+    list(token: string, limit?: number): Promise<IpcResult<AuditEntry[]>>
   }
   backup: {
     create(token: string): Promise<IpcResult<BackupInfo>>
@@ -151,6 +163,7 @@ export interface ElectronApi {
     createZone(token: string, input: unknown): Promise<IpcResult<ZoneRecord>>
     updateZone(token: string, input: unknown): Promise<IpcResult<ZoneRecord>>
     deleteZone(token: string, zoneId: number): Promise<IpcResult<{ deleted: boolean }>>
+    archiveZone(token: string, zoneId: number, archived: boolean): Promise<IpcResult<ZoneRecord>>
     assignWaiter(token: string, tableId: number, userId: number | null): Promise<IpcResult<DiningTableRecord>>
     assignZoneWaiter(
       token: string,
@@ -160,14 +173,23 @@ export interface ElectronApi {
     setGuests(token: string, tableId: number, guests: number): Promise<IpcResult<DiningTableRecord>>
     reservations: {
       create(token: string, input: unknown): Promise<IpcResult<ReservationRecord>>
+      update(token: string, input: unknown): Promise<IpcResult<ReservationRecord>>
       assign(token: string, reservationId: number, tableId: number): Promise<IpcResult<ReservationRecord>>
+      checkIn(token: string, reservationId: number): Promise<IpcResult<ReservationRecord>>
       seat(token: string, reservationId: number): Promise<IpcResult<ReservationRecord>>
+      complete(token: string, reservationId: number): Promise<IpcResult<ReservationRecord>>
       cancel(token: string, reservationId: number): Promise<IpcResult<ReservationRecord>>
     }
     orders: {
       open(token: string, input: unknown): Promise<IpcResult<TableOrderRecord>>
       advance(token: string, orderId: number, status: string): Promise<IpcResult<TableOrderRecord>>
       reopen(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
+      addLine(token: string, orderId: number, line: unknown): Promise<IpcResult<TableOrderRecord>>
+      updateLine(token: string, orderId: number, lineId: number, patch: unknown): Promise<IpcResult<TableOrderRecord>>
+      removeLine(token: string, orderId: number, lineId: number): Promise<IpcResult<TableOrderRecord>>
+      setNote(token: string, orderId: number, note: string | null): Promise<IpcResult<TableOrderRecord>>
+      settle(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
+      sendToKds(token: string, orderId: number): Promise<IpcResult<{ ticketId: number; orderNumber: string }>>
     }
     transfer(token: string, sourceTableId: number, destinationTableId: number): Promise<IpcResult<TableOrderRecord>>
     merge(token: string, primaryTableId: number, tableIds: number[]): Promise<IpcResult<TableOrderRecord>>

@@ -24,6 +24,7 @@ export interface ZoneRecord {
   name: string
   description: string | null
   sortOrder: number
+  isArchived: boolean
 }
 
 export interface DiningTableRecord {
@@ -86,6 +87,10 @@ export interface ReservationRecord {
   status: ReservationStatus
   paymentStatus: string
   notes: string | null
+  checkedInAt: string | null
+  preferredZoneId: number | null
+  preferredZoneName: string | null
+  specialRequests: string | null
 }
 
 export interface OrderLineRecord {
@@ -236,6 +241,12 @@ export interface CreateReservationInput {
   reservationAt: string
   guests: number
   notes: string | null
+  preferredZoneId: number | null
+  specialRequests: string | null
+}
+
+export interface UpdateReservationInput extends CreateReservationInput {
+  id: number
 }
 
 export interface SplitLineInput {
@@ -247,3 +258,21 @@ export interface SplitInput {
   customerLabel: string
   lines: SplitLineInput[]
 }
+
+export interface EqualSplitInput {
+  mode: 'equal'
+  count: number
+  labels?: string[]
+}
+
+export interface CustomSplitAmountInput {
+  customerLabel: string
+  amount: number
+}
+
+export interface CustomSplitInput {
+  mode: 'custom'
+  splits: CustomSplitAmountInput[]
+}
+
+export type SplitBillInput = SplitInput[] | EqualSplitInput | CustomSplitInput

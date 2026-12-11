@@ -15,6 +15,7 @@ import {
 } from './tables-shared'
 import type {
   OrderStatus,
+  SplitBillInput,
   SplitInput,
   TableOrderRecord,
   TablesSnapshot,
@@ -75,6 +76,13 @@ function text(value: unknown, label: string, required = true): string {
   return trimmed
 }
 
+function money(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new AppError('VALIDATION_ERROR', `${label} must be a non-negative number.`)
+  }
+  return Math.round(value * 100) / 100
+}
+
 function round2(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100
 }
@@ -116,6 +124,8 @@ function assertActiveOrder(order: OrderRow | undefined): OrderRow {
   return order
 }
 
+const DEFAULT_SPLIT_LABELS = ['Guest A', 'Guest B', 'Guest C', 'Guest D', 'Guest E', 'Guest F']
+
 function parseSplitInput(value: unknown): SplitInput[] {
   if (!Array.isArray(value) || value.length < 2 || value.length > 6) {
     throw new AppError('VALIDATION_ERROR', 'Choose between 2 and 6 bills.')
@@ -135,6 +145,58 @@ function parseSplitInput(value: unknown): SplitInput[] {
         }
       }),
     }
+  })
+}
+
+function parseEqualSplitInput(value: Record<string, unknown>) {
+  const count = integer(value.count, 'Split count')
+  if (count < 2 || count > 6) {
+    throw new AppError('VALIDATION_ERROR', 'Choose between 2 and 6 bills.')
+  }
+  const labels = Array.isArray(value.labels)
+    ? value.labels.map((label, index) => text(label, `Bill ${index + 1} name`))
+    : DEFAULT_SPLIT_LABELS.slice(0, count)
+  if (labels.length !== count) {
+    throw new AppError('VALIDATION_ERROR', 'Provide one label for each bill.')
+  }
+  return { mode: 'equal' as const, count, labels }
+}
+
+function parseCustomSplitInput(value: Record<string, unknown>) {
+  if (!Array.isArray(value.splits) || value.splits.length < 2 || value.splits.length > 6) {
+    throw new AppError('VALIDATION_ERROR', 'Choose between 2 and 6 bills.')
+  }
+  return {
+    mode: 'custom' as const,
+    splits: value.splits.map((entry) => {
+      const input = objectInput(entry, 'Bill split')
+      const amount = round2(money(input.amount, 'Amount'))
+      return {
+        customerLabel: text(input.customerLabel, 'Bill name'),
+        amount,
+      }
+    }),
+  }
+}
+
+function parseSplitBillInput(value: unknown): SplitBillInput {
+  if (Array.isArray(value)) return parseSplitInput(value)
+  const input = objectInput(value, 'Bill split')
+  if (input.mode === 'equal') return parseEqualSplitInput(input)
+  if (input.mode === 'custom') return parseCustomSplitInput(input)
+  if (Array.isArray(input.splits) && input.splits.length > 0 && typeof (input.splits[0] as Record<string, unknown>)?.amount === 'number') {
+    return parseCustomSplitInput(input)
+  }
+  throw new AppError('VALIDATION_ERROR', 'Choose a valid split mode.')
+}
+
+function distributeCents(totalCents: number, count: number): number[] {
+  const base = Math.floor(totalCents / count)
+  let remainder = totalCents - base * count
+  return Array.from({ length: count }, () => {
+    const extra = remainder > 0 ? 1 : 0
+    if (remainder > 0) remainder -= 1
+    return base + extra
   })
 }
 
@@ -621,81 +683,286 @@ export function unmergeTables(token: unknown, mergeIdValue: unknown): UnmergeRes
   })
 }
 
+function assertEditableOrder(order: OrderRow | undefined): OrderRow {
+  const active = assertActiveOrder(order)
+  if (active.is_split === 1) {
+    throw new AppError('VALIDATION_ERROR', 'A split order cannot be edited.')
+  }
+  return active
+}
+
+function parseLineInput(value: unknown): { name: string; unitPrice: number; quantity: number; modifier: string | null } {
+  const input = objectInput(value, 'Order line')
+  const name = text(input.name, 'Item name')
+  const unitPrice = money(input.unitPrice, 'Unit price')
+  const quantity = integer(input.quantity, 'Quantity')
+  if (quantity < 1 || quantity > 99) {
+    throw new AppError('VALIDATION_ERROR', 'Quantity must be between 1 and 99.')
+  }
+  const modifier = text(input.modifier, 'Modifier', false) || null
+  return { name, unitPrice, quantity, modifier }
+}
+
+export function addOrderLine(token: unknown, orderIdValue: unknown, value: unknown): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.operate')
+  const orderId = integer(orderIdValue, 'Order id')
+  const line = parseLineInput(value)
+  return sqliteAdapter.transaction(() => {
+    const order = assertEditableOrder(getRawOrder(orderId))
+    if (order.table_id !== null) assertTableOperationAccess(actor, order.table_id)
+    const maxSort = sqliteAdapter.queryOne<{ maxSort: number | null }>(
+      'SELECT MAX(sort_order) AS maxSort FROM order_lines WHERE order_id = ?',
+      [orderId],
+    )
+    const sortOrder = (maxSort?.maxSort ?? -1) + 1
+    sqliteAdapter.execute(
+      `INSERT INTO order_lines (order_id, name, unit_price_cents, quantity, modifier, image_ref, sort_order)
+       VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+      [orderId, line.name, toCents(line.unitPrice), line.quantity, line.modifier, sortOrder],
+    )
+    sqliteAdapter.execute(`UPDATE table_orders SET updated_at = datetime('now') WHERE id = ?`, [orderId])
+    if (order.table_id !== null) {
+      const table = getTableRow(order.table_id)!
+      recordTableActivity(
+        table.id,
+        'order_line_added',
+        table.status,
+        table.status,
+        { orderNo: order.order_no, item: line.name, quantity: line.quantity },
+        actor,
+        orderId,
+      )
+    }
+    return getOrderRecord(orderId)!
+  })
+}
+
+export function updateOrderLine(
+  token: unknown,
+  orderIdValue: unknown,
+  lineIdValue: unknown,
+  value: unknown,
+): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.operate')
+  const orderId = integer(orderIdValue, 'Order id')
+  const lineId = integer(lineIdValue, 'Line id')
+  const input = objectInput(value, 'Order line update')
+  return sqliteAdapter.transaction(() => {
+    const order = assertEditableOrder(getRawOrder(orderId))
+    if (order.table_id !== null) assertTableOperationAccess(actor, order.table_id)
+    const existing = sqliteAdapter.queryOne<LineRow>(
+      'SELECT * FROM order_lines WHERE id = ? AND order_id = ?',
+      [lineId, orderId],
+    )
+    if (!existing) throw new AppError('NOT_FOUND', 'Order line was not found.')
+
+    const quantity =
+      input.quantity === undefined ? existing.quantity : integer(input.quantity, 'Quantity')
+    if (quantity < 1 || quantity > 99) {
+      throw new AppError('VALIDATION_ERROR', 'Quantity must be between 1 and 99.')
+    }
+    const modifier =
+      input.modifier === undefined
+        ? existing.modifier
+        : (text(input.modifier, 'Modifier', false) || null)
+    const name = input.name === undefined ? existing.name : text(input.name, 'Item name')
+
+    sqliteAdapter.execute(
+      `UPDATE order_lines SET name = ?, quantity = ?, modifier = ? WHERE id = ? AND order_id = ?`,
+      [name, quantity, modifier, lineId, orderId],
+    )
+    sqliteAdapter.execute(`UPDATE table_orders SET updated_at = datetime('now') WHERE id = ?`, [orderId])
+    if (order.table_id !== null) {
+      const table = getTableRow(order.table_id)!
+      recordTableActivity(
+        table.id,
+        'order_line_updated',
+        table.status,
+        table.status,
+        { orderNo: order.order_no, lineId, quantity },
+        actor,
+        orderId,
+      )
+    }
+    return getOrderRecord(orderId)!
+  })
+}
+
+export function removeOrderLine(
+  token: unknown,
+  orderIdValue: unknown,
+  lineIdValue: unknown,
+): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.operate')
+  const orderId = integer(orderIdValue, 'Order id')
+  const lineId = integer(lineIdValue, 'Line id')
+  return sqliteAdapter.transaction(() => {
+    const order = assertEditableOrder(getRawOrder(orderId))
+    if (order.table_id !== null) assertTableOperationAccess(actor, order.table_id)
+    const existing = sqliteAdapter.queryOne<LineRow>(
+      'SELECT * FROM order_lines WHERE id = ? AND order_id = ?',
+      [lineId, orderId],
+    )
+    if (!existing) throw new AppError('NOT_FOUND', 'Order line was not found.')
+    const count = sqliteAdapter.queryOne<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM order_lines WHERE order_id = ?',
+      [orderId],
+    )
+    if ((count?.count ?? 0) <= 1) {
+      throw new AppError('VALIDATION_ERROR', 'An order must keep at least one item. Remove the order instead.')
+    }
+    sqliteAdapter.execute('DELETE FROM order_lines WHERE id = ? AND order_id = ?', [lineId, orderId])
+    sqliteAdapter.execute(`UPDATE table_orders SET updated_at = datetime('now') WHERE id = ?`, [orderId])
+    if (order.table_id !== null) {
+      const table = getTableRow(order.table_id)!
+      recordTableActivity(
+        table.id,
+        'order_line_removed',
+        table.status,
+        table.status,
+        { orderNo: order.order_no, item: existing.name },
+        actor,
+        orderId,
+      )
+    }
+    return getOrderRecord(orderId)!
+  })
+}
+
+export function setOrderNote(token: unknown, orderIdValue: unknown, noteValue: unknown): TableOrderRecord {
+  const actor = requireTablesActor(token, 'tables.operate')
+  const orderId = integer(orderIdValue, 'Order id')
+  const note = text(noteValue, 'Note', false) || null
+  return sqliteAdapter.transaction(() => {
+    const order = getRawOrder(orderId)
+    if (!order) throw new AppError('NOT_FOUND', 'Order was not found.')
+    if (order.status === 'merged') throw new AppError('VALIDATION_ERROR', 'Merged orders cannot be edited.')
+    if (order.table_id !== null) assertTableOperationAccess(actor, order.table_id)
+    sqliteAdapter.execute(`UPDATE table_orders SET note = ?, updated_at = datetime('now') WHERE id = ?`, [
+      note,
+      orderId,
+    ])
+    return getOrderRecord(orderId)!
+  })
+}
+
+export function settleOrder(token: unknown, orderIdValue: unknown): TableOrderRecord {
+  // Explicit settle action: completes the order as paid and releases the table to cleaning.
+  return advanceOrderStatus(token, orderIdValue, 'completed')
+}
+
 export function splitBill(token: unknown, orderIdValue: unknown, splitsValue: unknown) {
   const actor = requireTablesActor(token, 'tables.manage')
   const orderId = integer(orderIdValue, 'Order id')
-  const splits = parseSplitInput(splitsValue)
+  const input = parseSplitBillInput(splitsValue)
 
   return sqliteAdapter.transaction(() => {
     const order = assertActiveOrder(getRawOrder(orderId))
     if (order.is_split === 1) {
       throw new AppError('VALIDATION_ERROR', 'This order has already been split.')
     }
-    const lineRows = sqliteAdapter.query<LineRow>(
-      'SELECT * FROM order_lines WHERE order_id = ? ORDER BY sort_order, id',
-      [orderId],
-    )
-    const lineMap = new Map(lineRows.map((line) => [line.id, line]))
-    const allocated = new Map<number, number>()
-    let splitSubtotal = 0
-
-    for (const split of splits) {
-      for (const allocation of split.lines) {
-        const line = lineMap.get(allocation.lineId)
-        if (!line) throw new AppError('VALIDATION_ERROR', 'A split item does not belong to this order.')
-        if (allocation.quantity < 1 || allocation.quantity > line.quantity) {
-          throw new AppError('VALIDATION_ERROR', `Invalid quantity for ${line.name}.`)
-        }
-        allocated.set(allocation.lineId, (allocated.get(allocation.lineId) ?? 0) + allocation.quantity)
-        splitSubtotal += toRupees(line.unit_price_cents) * allocation.quantity
-      }
-    }
-    for (const line of lineRows) {
-      if ((allocated.get(line.id) ?? 0) > line.quantity) {
-        throw new AppError('VALIDATION_ERROR', `Split quantity exceeds the ordered quantity of ${line.name}.`)
-      }
-    }
-    if (splitSubtotal <= 0) {
+    const orderRecord = getOrderRecord(orderId)!
+    const subtotal = round2(orderRecord.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0))
+    const orderTotal = round2(subtotal + orderRecord.serviceCharge + orderRecord.taxAmount - orderRecord.discountAmount)
+    const orderTotalCents = toCents(orderTotal)
+    if (orderTotalCents <= 0) {
       throw new AppError('VALIDATION_ERROR', 'Split bills must include chargeable items.')
     }
 
-    const orderRecord = getOrderRecord(orderId)!
-    const extraTotal = round2(
-      orderRecord.serviceCharge + orderRecord.taxAmount - orderRecord.discountAmount,
-    )
     const createdSplits: number[] = []
-    splits.forEach((split, index) => {
-      const splitLines = split.lines.map((allocation) => lineMap.get(allocation.lineId)!)
-      const subtotal = round2(
-        split.lines.reduce(
-          (sum, allocation) => sum + toRupees(lineMap.get(allocation.lineId)!.unit_price_cents) * allocation.quantity,
-          0,
-        ),
-      )
-      const share = splitSubtotal > 0 ? subtotal / splitSubtotal : 0
-      const extras = round2(extraTotal * share)
-      const splitNo = `SP-${order.id}-${index + 1}`
+
+    const createSplit = (splitNo: string, customerLabel: string, amountCents: number) => {
       const created = sqliteAdapter.execute(
         `INSERT INTO bill_splits (split_no, order_id, customer_label, amount_cents, status) VALUES (?, ?, ?, ?, 'draft')`,
-        [splitNo, orderId, split.customerLabel, toCents(round2(subtotal + extras))],
+        [splitNo, orderId, customerLabel, amountCents],
       )
       createdSplits.push(created.lastInsertRowid)
-      split.lines.forEach((allocation, lineIndex) => {
-        const line = splitLines[lineIndex]
-        sqliteAdapter.execute(
-          `INSERT INTO bill_split_lines (split_id, order_line_id, quantity, amount_cents) VALUES (?, ?, ?, ?)`,
-          [
-            created.lastInsertRowid,
-            allocation.lineId,
-            allocation.quantity,
-            toCents(round2(toRupees(line.unit_price_cents) * allocation.quantity)),
-          ],
-        )
-      })
-    })
+      return created.lastInsertRowid
+    }
 
-    sqliteAdapter.execute('UPDATE table_orders SET is_split = 1, updated_at = datetime(?) WHERE id = ?', [
-      'now',
+    if (!Array.isArray(input) && input.mode === 'equal') {
+      const amounts = distributeCents(orderTotalCents, input.count)
+      amounts.forEach((amountCents, index) => {
+        const label = input.labels?.[index] ?? DEFAULT_SPLIT_LABELS[index] ?? `Guest ${index + 1}`
+        createSplit(`SP-${order.id}-${index + 1}`, label, amountCents)
+      })
+    } else if (!Array.isArray(input) && input.mode === 'custom') {
+      const amountCents = input.splits.map((splt) => toCents(splt.amount))
+      const sum = amountCents.reduce((total, value) => total + value, 0)
+      if (sum !== orderTotalCents) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `Custom split amounts must equal the order total (${orderTotal.toFixed(2)}).`,
+        )
+      }
+      input.splits.forEach((splt, index) => {
+        const cents = amountCents[index]!
+        if (cents <= 0) {
+          throw new AppError('VALIDATION_ERROR', 'Each custom split amount must be greater than zero.')
+        }
+        createSplit(`SP-${order.id}-${index + 1}`, splt.customerLabel, cents)
+      })
+    } else {
+      const splits = input as SplitInput[]
+      const lineRows = sqliteAdapter.query<LineRow>(
+        'SELECT * FROM order_lines WHERE order_id = ? ORDER BY sort_order, id',
+        [orderId],
+      )
+      const lineMap = new Map(lineRows.map((line) => [line.id, line]))
+      const allocated = new Map<number, number>()
+      let splitSubtotal = 0
+
+      for (const split of splits) {
+        for (const allocation of split.lines) {
+          const line = lineMap.get(allocation.lineId)
+          if (!line) throw new AppError('VALIDATION_ERROR', 'A split item does not belong to this order.')
+          if (allocation.quantity < 1 || allocation.quantity > line.quantity) {
+            throw new AppError('VALIDATION_ERROR', `Invalid quantity for ${line.name}.`)
+          }
+          allocated.set(allocation.lineId, (allocated.get(allocation.lineId) ?? 0) + allocation.quantity)
+          splitSubtotal += toRupees(line.unit_price_cents) * allocation.quantity
+        }
+      }
+      for (const line of lineRows) {
+        if ((allocated.get(line.id) ?? 0) > line.quantity) {
+          throw new AppError('VALIDATION_ERROR', `Split quantity exceeds the ordered quantity of ${line.name}.`)
+        }
+      }
+      if (splitSubtotal <= 0) {
+        throw new AppError('VALIDATION_ERROR', 'Split bills must include chargeable items.')
+      }
+
+      const extraTotal = round2(
+        orderRecord.serviceCharge + orderRecord.taxAmount - orderRecord.discountAmount,
+      )
+      splits.forEach((split, index) => {
+        const splitLines = split.lines.map((allocation) => lineMap.get(allocation.lineId)!)
+        const subtotal = round2(
+          split.lines.reduce(
+            (sum, allocation) => sum + toRupees(lineMap.get(allocation.lineId)!.unit_price_cents) * allocation.quantity,
+            0,
+          ),
+        )
+        const share = splitSubtotal > 0 ? subtotal / splitSubtotal : 0
+        const extras = round2(extraTotal * share)
+        const splitNo = `SP-${order.id}-${index + 1}`
+        const splitId = createSplit(splitNo, split.customerLabel, toCents(round2(subtotal + extras)))
+        split.lines.forEach((allocation, lineIndex) => {
+          const line = splitLines[lineIndex]
+          sqliteAdapter.execute(
+            `INSERT INTO bill_split_lines (split_id, order_line_id, quantity, amount_cents) VALUES (?, ?, ?, ?)`,
+            [
+              splitId,
+              allocation.lineId,
+              allocation.quantity,
+              toCents(round2(toRupees(line.unit_price_cents) * allocation.quantity)),
+            ],
+          )
+        })
+      })
+    }
+
+    sqliteAdapter.execute("UPDATE table_orders SET is_split = 1, updated_at = datetime('now') WHERE id = ?", [
       orderId,
     ])
     if (order.table_id !== null) {

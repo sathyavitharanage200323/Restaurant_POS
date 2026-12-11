@@ -2284,3 +2284,13 @@
 .tables-secondary-button.is-danger:hover:not(:disabled) {
   background: var(--danger-soft);
 }
+
+.tables-catalog-picker { display: grid; gap: 10px; }
+.tables-catalog-list { display: grid; gap: 8px; max-height: 52vh; overflow: auto; }
+.tables-catalog-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; text-align: left; }
+.tables-catalog-item:hover { background: var(--surface-alt); }
+.tables-catalog-item span { display: grid; gap: 2px; }
+.tables-catalog-item small { color: var(--text-muted); font-size: 11px; }
+.tables-segmented { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.tables-segmented-button { padding: 7px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
+.tables-segmented-button.is-active { background: var(--primary-soft, #eef4ff); border-color: var(--primary, #3b82f6); color: var(--primary, #3b82f6); }

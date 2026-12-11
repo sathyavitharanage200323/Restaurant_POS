@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   'kds.enabled': false,
   'kds.endpointUrl': '',
   'printer.receiptName': '',
+  'printer.receiptFooter': '',
 }
 
 const ALLOWED = new Set(Object.keys(DEFAULT_SETTINGS))
@@ -55,7 +56,7 @@ function validate(key: string, value: unknown): void {
       break
     case 'billing.taxRate':
     case 'billing.serviceChargeRate':
-      if (typeof value !== 'number' || value < 0 || value > 100) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
         throw new AppError('VALIDATION_ERROR', 'Rate must be a number between 0 and 100.')
       }
       break
@@ -77,6 +78,7 @@ function validate(key: string, value: unknown): void {
     case 'system.backupLocation':
     case 'kds.endpointUrl':
     case 'printer.receiptName':
+    case 'printer.receiptFooter':
       if (typeof value !== 'string') {
         throw new AppError('VALIDATION_ERROR', 'This setting must be text.')
       }

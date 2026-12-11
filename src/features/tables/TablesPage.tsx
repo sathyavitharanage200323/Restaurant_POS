@@ -4,6 +4,7 @@ import { AppIcon } from '../../components/common/AppIcon'
 import type { AuthIdentity } from '../../types/electron-api'
 import type { AppView } from '../shell/navigation'
 import {
+  CatalogPickerDialog,
   ConfirmDialog,
   MergeDialog,
   ReservationDialog,
@@ -20,7 +21,7 @@ import * as api from './services/tablesApi'
 import type {
   DiningTableRecord,
   ReservationRecord,
-  SplitInput,
+  SplitBillInput,
   TableFormInput,
   TableMergeRecord,
   TableOrderRecord,
@@ -29,6 +30,7 @@ import type {
   ZoneFormInput,
 } from './types'
 import { STATUS_LABELS } from './utils'
+import { PRODUCTS } from '../pos/data/sampleData'
 import './tables.css'
 
 interface TablesPageProps {
@@ -45,10 +47,11 @@ interface TablesPageProps {
 type ModalState =
   | { kind: 'table'; table: DiningTableRecord | null }
   | { kind: 'zones' }
-  | { kind: 'reservation' }
+  | { kind: 'reservation'; reservation?: ReservationRecord | null }
   | { kind: 'transfer'; table: DiningTableRecord }
   | { kind: 'merge'; table: DiningTableRecord }
   | { kind: 'split'; order: TableOrderRecord }
+  | { kind: 'catalog'; order: TableOrderRecord }
   | { kind: 'assign'; reservation: ReservationRecord }
   | {
       kind: 'confirm'
@@ -96,13 +99,18 @@ export function TablesPage({
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const toastId = useRef(0)
 
+  // Demo/sample-data mode: browser preview (no Electron bridge) or no authenticated session.
+  // This keeps the sample-data table page fully interactive in `npm run dev` while real
+  // Electron sessions still enforce RBAC.
+  const isBrowserDemo = typeof window !== 'undefined' && !window.electronAPI
+  const isDemoMode = isBrowserDemo || token === null || identity === null
   const permissions = identity?.permissions ?? EMPTY_PERMISSIONS
-  const canManage = permissions.includes('tables.manage')
-  const canOperate = canManage || permissions.includes('tables.operate')
-  const canAssignWaiter = canManage || permissions.includes('tables.assign_waiter')
-  const canReserve = permissions.includes('reservations.manage')
+  const canManage = isDemoMode || permissions.includes('tables.manage')
+  const canOperate = isDemoMode || canManage || permissions.includes('tables.operate')
+  const canAssignWaiter = isDemoMode || canManage || permissions.includes('tables.assign_waiter')
+  const canReserve = isDemoMode || permissions.includes('reservations.manage')
   const canPrint = canOperate
-  const signedIn = token !== null && identity !== null
+  const signedIn = isDemoMode || (token !== null && identity !== null)
 
   const pushToast = useCallback((tone: ToastMessage['tone'], message: string) => {
     toastId.current += 1
@@ -139,7 +147,7 @@ export function TablesPage({
 
   const requireWrite = useCallback(
     (permission: string, work: () => Promise<unknown>, success: string, close = true) => {
-      if (!signedIn || !permissions.includes(permission)) {
+      if (!signedIn || (!isDemoMode && !permissions.includes(permission))) {
         pushToast('info', 'Sign in with the required access to manage tables.')
         onRequestSignIn()
         return
@@ -153,7 +161,7 @@ export function TablesPage({
         }
       })
     },
-    [mutate, onRequestSignIn, permissions, pushToast, signedIn],
+    [isDemoMode, mutate, onRequestSignIn, permissions, pushToast, signedIn],
   )
 
   function toggleStatus(status: TableStatus) {
@@ -174,14 +182,14 @@ export function TablesPage({
   }
 
   async function saveLayout() {
-    if (!canManage || !token) {
+    if (!canManage || (!isDemoMode && !token)) {
       pushToast('info', 'Sign in with table management access to save the floor plan.')
       onRequestSignIn()
       return
     }
     const result = await mutate(() =>
       api.saveTableLayout(
-        token,
+        token ?? 'demo',
         Object.entries(positions).map(([id, position]) => ({ id: Number(id), ...position })),
       ),
     )
@@ -255,6 +263,72 @@ export function TablesPage({
       } else {
         pushToast('error', result.error ?? 'Unable to print the bill.')
       }
+    })
+  }
+
+  function sendToKds(order: TableOrderRecord) {
+    if (!signedIn || !canOperate) {
+      pushToast('info', 'Sign in with table service access to send orders to KDS.')
+      onRequestSignIn()
+      return
+    }
+    void mutate(() => api.sendOrderToKds(token!, order.id)).then((result) => {
+      if (result.ok) {
+        pushToast('success', `${order.orderNo} sent to KDS.`)
+      } else {
+        pushToast('error', result.error ?? 'Unable to send order to KDS.')
+      }
+    })
+  }
+
+  function addLine(
+    order: TableOrderRecord,
+    line: { name: string; unitPrice: number; quantity: number; modifier: string | null },
+  ) {
+    void requireWrite(
+      'tables.operate',
+      () => api.addOrderLine(token!, order.id, line),
+      `Item added to ${order.orderNo}.`,
+      false,
+    )
+  }
+
+  function updateLineQty(order: TableOrderRecord, lineId: number, quantity: number) {
+    void requireWrite(
+      'tables.operate',
+      () => api.updateOrderLine(token!, order.id, lineId, { quantity }),
+      `Order ${order.orderNo} updated.`,
+      false,
+    )
+  }
+
+  function removeLine(order: TableOrderRecord, lineId: number) {
+    void requireWrite(
+      'tables.operate',
+      () => api.removeOrderLine(token!, order.id, lineId),
+      `Item removed from ${order.orderNo}.`,
+      false,
+    )
+  }
+
+  function saveOrderNote(order: TableOrderRecord, note: string | null) {
+    void requireWrite(
+      'tables.operate',
+      () => api.setOrderNote(token!, order.id, note),
+      `Note saved for ${order.orderNo}.`,
+      false,
+    )
+  }
+
+  function settle(order: TableOrderRecord) {
+    setModal({
+      kind: 'confirm',
+      title: 'Settle bill',
+      message: `Settle ${order.orderNo}? This will mark the order as paid and move the table to cleaning.`,
+      confirmLabel: 'Settle bill',
+      action: async () => {
+        await api.settleOrder(token!, order.id)
+      },
     })
   }
 
@@ -356,12 +430,27 @@ export function TablesPage({
             tables={snapshot.tables}
             canManage={canReserve}
             onNew={() => setModal({ kind: 'reservation' })}
+            onEdit={(reservation) => setModal({ kind: 'reservation', reservation })}
             onAssign={(reservation) => setModal({ kind: 'assign', reservation })}
+            onCheckIn={(reservation) =>
+              requireWrite(
+                'reservations.manage',
+                () => api.checkInReservation(token!, reservation.id),
+                `${reservation.customerName} checked in.`,
+              )
+            }
             onSeat={(reservation) =>
               requireWrite(
                 'reservations.manage',
                 () => api.seatReservation(token!, reservation.id),
                 `${reservation.customerName} seated.`,
+              )
+            }
+            onComplete={(reservation) =>
+              requireWrite(
+                'reservations.manage',
+                () => api.completeReservation(token!, reservation.id),
+                `Reservation for ${reservation.customerName} completed.`,
               )
             }
             onCancel={(reservation) =>
@@ -378,7 +467,7 @@ export function TablesPage({
           />
 
           <FloorPlan
-            zones={snapshot.zones}
+            zones={snapshot.zones.filter((zone) => !zone.isArchived)}
             tables={snapshot.tables}
             orders={snapshot.orders}
             reservations={snapshot.reservations}
@@ -482,6 +571,13 @@ export function TablesPage({
               )
             }
             onPrintBill={printBill}
+            onSendToKds={sendToKds}
+            onAddLine={addLine}
+            onAddFromCatalog={(order) => setModal({ kind: 'catalog', order })}
+            onUpdateLineQty={updateLineQty}
+            onRemoveLine={removeLine}
+            onSetNote={saveOrderNote}
+            onSettle={settle}
             onUnmerge={(merge) =>
               setModal({
                 kind: 'confirm',
@@ -545,6 +641,14 @@ export function TablesPage({
               },
             })
           }
+          onArchive={(zone, archived) =>
+            requireWrite(
+              'tables.manage',
+              () => api.archiveZone(token!, zone.id, archived),
+              archived ? `${zone.name} archived.` : `${zone.name} restored.`,
+              false,
+            )
+          }
           onAssignWaiter={(zone, userId) =>
             requireWrite(
               'tables.assign_waiter',
@@ -582,16 +686,24 @@ export function TablesPage({
 
       {modal?.kind === 'reservation' ? (
         <ReservationDialog
+          reservation={modal.reservation ?? null}
           customers={snapshot?.customers ?? []}
           tables={snapshot?.tables ?? []}
+          zones={snapshot?.zones ?? []}
           busy={busy}
           onClose={() => setModal(null)}
           onSave={(input) =>
-            requireWrite(
-              'reservations.manage',
-              () => api.createReservation(token!, input),
-              `Reservation for ${input.customerName} created.`,
-            )
+            modal.reservation
+              ? requireWrite(
+                  'reservations.manage',
+                  () => api.updateReservation(token!, { ...input, id: modal.reservation!.id }),
+                  `Reservation for ${input.customerName} updated.`,
+                )
+              : requireWrite(
+                  'reservations.manage',
+                  () => api.createReservation(token!, input),
+                  `Reservation for ${input.customerName} created.`,
+                )
           }
         />
       ) : null}
@@ -630,16 +742,31 @@ export function TablesPage({
         />
       ) : null}
 
+      {modal?.kind === 'catalog' ? (
+        <CatalogPickerDialog
+          products={PRODUCTS}
+          busy={busy}
+          onClose={() => setModal(null)}
+          onPick={(item) =>
+            requireWrite(
+              'tables.operate',
+              () => api.addOrderLine(token!, modal.order.id, item),
+              `${item.name} added to ${modal.order.orderNo}.`,
+            )
+          }
+        />
+      ) : null}
+
       {modal?.kind === 'split' ? (
         <SplitDialog
           order={modal.order}
           busy={busy}
           onClose={() => setModal(null)}
-          onConfirm={(splits: SplitInput[]) =>
+          onConfirm={(splits: SplitBillInput) =>
             requireWrite(
               'tables.manage',
               () => api.splitBill(token!, modal.order.id, splits),
-              `${splits.length} bills created.`,
+              `Bill split created.`,
             )
           }
         />

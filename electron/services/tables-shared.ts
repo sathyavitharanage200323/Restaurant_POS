@@ -23,12 +23,13 @@ import type {
   ZoneRecord,
 } from './tables-types'
 
-interface ZoneRow {
+export interface ZoneRow {
   id: number
   key: string
   name: string
   description: string | null
   sort_order: number
+  is_archived: number
 }
 
 interface TableRow {
@@ -76,6 +77,10 @@ interface ReservationRow {
   status: ReservationRecord['status']
   payment_status: string
   notes: string | null
+  checked_in_at: string | null
+  preferred_zone_id: number | null
+  preferred_zone_name: string | null
+  special_requests: string | null
 }
 
 interface OrderLineRow {
@@ -311,6 +316,7 @@ export function toZone(row: ZoneRow): ZoneRecord {
     name: row.name,
     description: row.description,
     sortOrder: row.sort_order,
+    isArchived: row.is_archived === 1,
   }
 }
 
@@ -382,6 +388,10 @@ function toReservation(row: ReservationRow): ReservationRecord {
     status: row.status,
     paymentStatus: row.payment_status,
     notes: row.notes,
+    checkedInAt: row.checked_in_at ?? null,
+    preferredZoneId: row.preferred_zone_id ?? null,
+    preferredZoneName: row.preferred_zone_name ?? null,
+    specialRequests: row.special_requests ?? null,
   }
 }
 
@@ -499,10 +509,12 @@ const RECENT_ACTIVITIES = 30
 
 const ACTIVE_ORDER_STATUSES = `('new', 'preparing', 'ready')`
 
-const RESERVATION_SELECT = `SELECT r.*, c.name AS customer_name, c.phone AS customer_phone, t.number AS table_name
+const RESERVATION_SELECT = `SELECT r.*, c.name AS customer_name, c.phone AS customer_phone, t.number AS table_name,
+         pz.name AS preferred_zone_name
   FROM reservations r
   JOIN customers c ON c.id = r.customer_id
-  LEFT JOIN dining_tables t ON t.id = r.table_id`
+  LEFT JOIN dining_tables t ON t.id = r.table_id
+  LEFT JOIN zones pz ON pz.id = r.preferred_zone_id`
 
 /**
  * Every open order, plus the latest few finished ones for each table and each
