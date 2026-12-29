@@ -1414,7 +1414,7 @@ export const browserMock: ElectronApi = {
         return ok({ deleted: true, id: itemId })
       },
     },
-    branches: async () => {
+    branches: async (_token: string) => {
       // Browser mock: return the three standard branches as stored data.
       return ok([
         { id: 1, uid: 'branch-main', name: 'Main Branch', code: 'BR1', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
@@ -1422,7 +1422,7 @@ export const browserMock: ElectronApi = {
         { id: 3, uid: 'branch-kandy', name: 'Kandy Branch', code: 'BR3', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
       ])
     },
-    ensureBranches: async () => {
+    ensureBranches: async (_token: string) => {
       return ok([
         { id: 1, uid: 'branch-main', name: 'Main Branch', code: 'BR1', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
         { id: 2, uid: 'branch-colombo-fort', name: 'Colombo Fort Branch', code: 'BR2', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },

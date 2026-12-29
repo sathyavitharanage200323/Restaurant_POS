@@ -110,7 +110,7 @@ export function StaffPage({ token, identity }: StaffPageProps) {
       token ? api.staff.list(token) : api.staff.preview(),
       token ? api.staff.positions.list(token) : api.staff.positions.preview(),
       token ? api.staff.availability.list(token) : api.staff.availability.preview(),
-      token ? api.staff.branches() : api.staff.branches(),
+      api.staff.branches(token ?? ''),
     ])
     return [unwrap(staffResult), unwrap(positionsResult), unwrap(availabilityResult), unwrap(branchesResult)]
   }, [token])

@@ -621,8 +621,8 @@ export interface ElectronApi {
     create(token: string, input: unknown): Promise<IpcResult<StaffRecord>>
     update(token: string, id: number, input: unknown): Promise<IpcResult<StaffRecord>>
     remove(token: string, id: number): Promise<IpcResult<{ deleted: boolean; id: number }>>
-    branches(): Promise<IpcResult<BranchRecord[]>>
-    ensureBranches(): Promise<IpcResult<BranchRecord[]>>
+    branches(token: string): Promise<IpcResult<BranchRecord[]>>
+    ensureBranches(token: string): Promise<IpcResult<BranchRecord[]>>
     positions: {
       list(token: string): Promise<IpcResult<PositionRecord[]>>
       preview(): Promise<IpcResult<PositionRecord[]>>

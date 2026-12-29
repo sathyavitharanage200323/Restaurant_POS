@@ -337,10 +337,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('staff:update', token, id, input),
     remove: (token: string, id: number): Promise<IpcResult<{ deleted: boolean; id: number }>> =>
       ipcRenderer.invoke('staff:remove', token, id),
-    branches: (): Promise<IpcResult<unknown[]>> =>
-      ipcRenderer.invoke('staff:branches'),
-    ensureBranches: (): Promise<IpcResult<unknown[]>> =>
-      ipcRenderer.invoke('staff:ensureBranches'),
+    branches: (token: string): Promise<IpcResult<unknown[]>> =>
+      ipcRenderer.invoke('staff:branches', token),
+    ensureBranches: (token: string): Promise<IpcResult<unknown[]>> =>
+      ipcRenderer.invoke('staff:ensureBranches', token),
     positions: {
       list: (token: string): Promise<IpcResult<unknown[]>> =>
         ipcRenderer.invoke('staff:positions', token),
