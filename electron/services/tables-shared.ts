@@ -61,6 +61,8 @@ interface CustomerRow {
   phone: string | null
   email: string | null
   notes: string | null
+  created_at: string
+  updated_at: string
   order_count: number
   last_order_at: string | null
 }
@@ -378,6 +380,8 @@ function toCustomer(row: CustomerRow): CustomerRecord {
     phone: row.phone,
     email: row.email,
     notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
     orderCount: row.order_count,
     lastOrderAt: row.last_order_at,
   }
@@ -643,6 +647,7 @@ export function readSnapshot(branchIds: number[] | null = null): TablesSnapshot 
   const customers = sqliteAdapter
     .query<CustomerRow>(
       `SELECT c.id, c.name, c.phone, c.email, c.notes,
+              c.created_at, c.updated_at,
               COUNT(o.id) AS order_count,
               MAX(COALESCE(o.completed_at, o.created_at)) AS last_order_at
          FROM customers c LEFT JOIN table_orders o ON o.customer_id = c.id

@@ -21,9 +21,9 @@ export const SAMPLE_TABLES_SNAPSHOT: TablesSnapshot = {
     { id: 6, number: 'T-06', shape: 'round', seats: 8, zoneId: 3, zoneName: 'VIP', zoneKey: 'vip', status: 'occupied', x: 60, y: 320, width: 120, height: 120, waiterUserId: 1, waiterName: 'Kasun', occupancyStartedAt: iso(10), lastOrderAt: iso(5), guests: 5, minCharge: 5000, activeReservationId: null, notes: 'Birthday' },
   ],
   customers: [
-    { id: 1, name: 'Walk-in', phone: null, email: null, notes: null, orderCount: 12, lastOrderAt: iso(20) },
-    { id: 2, name: 'Nadeesha Perera', phone: '0771234567', email: null, notes: null, orderCount: 3, lastOrderAt: iso(60) },
-    { id: 3, name: 'Amal Silva', phone: '0719876543', email: null, notes: 'Prefers window', orderCount: 5, lastOrderAt: iso(300) },
+    { id: 1, name: 'Walk-in', phone: null, email: null, notes: null, createdAt: iso(5000), updatedAt: iso(5000), orderCount: 12, lastOrderAt: iso(20) },
+    { id: 2, name: 'Nadeesha Perera', phone: '0771234567', email: null, notes: null, createdAt: iso(2000), updatedAt: iso(2000), orderCount: 3, lastOrderAt: iso(60) },
+    { id: 3, name: 'Amal Silva', phone: '0719876543', email: null, notes: 'Prefers window', createdAt: iso(3000), updatedAt: iso(3000), orderCount: 5, lastOrderAt: iso(300) },
   ],
   reservations: [
     { id: 1, customerId: 2, customerName: 'Nadeesha Perera', customerPhone: '0771234567', tableId: 3, tableName: 'T-03', reservationAt: todayAt(19, 0), guests: 4, status: 'upcoming', paymentStatus: 'pending', notes: 'Anniversary', checkedInAt: null, preferredZoneId: 1, preferredZoneName: 'Indoor', specialRequests: 'Window seat' },

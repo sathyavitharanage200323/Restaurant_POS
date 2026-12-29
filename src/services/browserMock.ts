@@ -1529,13 +1529,13 @@ export const browserMock: ElectronApi = {
         lastOrderAt: null,
       }
       writeCustomers([...items, customer])
-      return ok({ id: customer.id, name: customer.name, phone: customer.phone, email: customer.email, notes: customer.notes, orderCount: 0, lastOrderAt: null })
+      return ok({ id: customer.id, name: customer.name, phone: customer.phone, email: customer.email, notes: customer.notes, createdAt: customer.createdAt, updatedAt: customer.updatedAt, orderCount: 0, lastOrderAt: null })
     },
     async get(_token: string, id: number) {
       const items = readCustomers()
       const customer = items.find((c) => c.id === id)
       if (!customer) return fail('Customer not found.')
-      return ok({ id: customer.id, name: customer.name, phone: customer.phone, email: customer.email, notes: customer.notes, orderCount: customer.orderCount, lastOrderAt: customer.lastOrderAt })
+      return ok({ id: customer.id, name: customer.name, phone: customer.phone, email: customer.email, notes: customer.notes, createdAt: customer.createdAt, updatedAt: customer.updatedAt, orderCount: customer.orderCount, lastOrderAt: customer.lastOrderAt })
     },
     async update(_token: string, id: number, input: Partial<{ name: string; phone: string | null; email: string | null; notes: string | null }>) {
       const items = readCustomers()
@@ -1545,7 +1545,7 @@ export const browserMock: ElectronApi = {
       const next = [...items]
       next[idx] = updated
       writeCustomers(next)
-      return ok({ id: updated.id, name: updated.name, phone: updated.phone, email: updated.email, notes: updated.notes, orderCount: updated.orderCount, lastOrderAt: updated.lastOrderAt })
+      return ok({ id: updated.id, name: updated.name, phone: updated.phone, email: updated.email, notes: updated.notes, createdAt: updated.createdAt, updatedAt: updated.updatedAt, orderCount: updated.orderCount, lastOrderAt: updated.lastOrderAt })
     },
     async remove(_token: string, id: number) {
       const items = readCustomers()

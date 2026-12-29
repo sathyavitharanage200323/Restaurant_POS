@@ -70,6 +70,8 @@ export interface CustomerRecord {
   phone: string | null
   email: string | null
   notes: string | null
+  createdAt: string
+  updatedAt: string
   /** All-time totals; the snapshot only carries recent orders. */
   orderCount: number
   lastOrderAt: string | null

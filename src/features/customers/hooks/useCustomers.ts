@@ -27,11 +27,17 @@ function buildSummaries(
       const entry = stats.get(customer.id)
       const lastReservationAt = entry?.latest ?? ''
       const lastOrderAt = customer.lastOrderAt ?? ''
+      // Fall back to the customer's own updatedAt (createdAt on first save,
+      // updatedAt on subsequent edits) when there are no orders or reservations.
+      const lastActivity =
+        lastReservationAt > lastOrderAt
+          ? lastReservationAt
+          : lastOrderAt || customer.updatedAt || customer.createdAt || null
       return {
         ...customer,
         reservationCount: entry?.count ?? 0,
         upcomingReservationCount: entry?.upcoming ?? 0,
-        lastActivityAt: (lastReservationAt > lastOrderAt ? lastReservationAt : lastOrderAt) || null,
+        lastActivityAt: lastActivity || null,
       }
     })
     .sort((a, b) => {

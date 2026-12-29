@@ -57,9 +57,10 @@ export function createCustomer(
   )
 
   const created = sqliteAdapter.queryOne<CustomerRecord>(
-    `SELECT id, name, phone, email, notes, created_at, updated_at,
+    `SELECT id, name, phone, email, notes,
+            created_at AS createdAt, updated_at AS updatedAt,
             (SELECT COUNT(*) FROM table_orders WHERE customer_id = id) AS orderCount,
-            (SELECT last_order_at FROM table_orders WHERE customer_id = id ORDER BY created_at DESC LIMIT 1) AS lastOrderAt
+            (SELECT MAX(COALESCE(completed_at, created_at)) FROM table_orders WHERE customer_id = id) AS lastOrderAt
      FROM customers WHERE id = ?`,
     [Number(result.lastInsertRowid)],
   )
@@ -77,7 +78,11 @@ export function createCustomer(
 
 export function listCustomers(): { ok: true; data: CustomerRecord[] } | { ok: false; error: string; code?: string } {
   const customers = sqliteAdapter.query<CustomerRecord>(
-    `SELECT id, name, phone, email, notes, created_at, updated_at, (SELECT COUNT(*) FROM table_orders WHERE customer_id = id) AS orderCount, (SELECT last_order_at FROM table_orders WHERE customer_id = id ORDER BY created_at DESC LIMIT 1) AS lastOrderAt FROM customers ORDER BY name`,
+    `SELECT id, name, phone, email, notes,
+            created_at AS createdAt, updated_at AS updatedAt,
+            (SELECT COUNT(*) FROM table_orders WHERE customer_id = id) AS orderCount,
+            (SELECT MAX(COALESCE(completed_at, created_at)) FROM table_orders WHERE customer_id = id) AS lastOrderAt
+     FROM customers ORDER BY name`,
   )
 
   return ok(customers)
@@ -85,7 +90,11 @@ export function listCustomers(): { ok: true; data: CustomerRecord[] } | { ok: fa
 
 export function getCustomer(customerId: number): { ok: true; data: CustomerRecord } | { ok: false; error: string; code?: string } {
   const customer = sqliteAdapter.queryOne<CustomerRecord>(
-    `SELECT id, name, phone, email, notes, created_at, updated_at, (SELECT COUNT(*) FROM table_orders WHERE customer_id = id) AS orderCount, (SELECT last_order_at FROM table_orders WHERE customer_id = id ORDER BY created_at DESC LIMIT 1) AS lastOrderAt FROM customers WHERE id = ?`,
+    `SELECT id, name, phone, email, notes,
+            created_at AS createdAt, updated_at AS updatedAt,
+            (SELECT COUNT(*) FROM table_orders WHERE customer_id = id) AS orderCount,
+            (SELECT MAX(COALESCE(completed_at, created_at)) FROM table_orders WHERE customer_id = id) AS lastOrderAt
+     FROM customers WHERE id = ?`,
     [customerId],
   )
 

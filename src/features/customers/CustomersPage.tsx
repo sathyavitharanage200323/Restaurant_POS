@@ -321,6 +321,10 @@ export function CustomersPage({ token, identity, onNavigate }: CustomersPageProp
                     <strong>{selected.email ?? '—'}</strong>
                   </div>
                   <div className="customers-detail-field">
+                    <span>Member since</span>
+                    <strong>{formatDate(selected.createdAt)}</strong>
+                  </div>
+                  <div className="customers-detail-field">
                     <span>Reservations</span>
                     <strong>{selected.reservationCount}</strong>
                   </div>
