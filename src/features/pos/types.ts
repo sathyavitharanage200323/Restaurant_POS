@@ -10,11 +10,32 @@ export type CategoryKey =
   | 'grill'
   | 'appetizer'
   | 'dessert'
+  | 'beverage'
   /* Legacy keys stay available so existing filters and quick items keep working. */
   | 'fried-rice-kottu'
   | 'rice-curry'
   | 'breads'
   | 'custom-item'
+
+export interface ProductSize {
+  id: number
+  name: string
+  priceDelta: number
+}
+
+export interface ProductOptionChoice {
+  id: number
+  name: string
+  priceDelta: number
+}
+
+export interface ProductOptionGroup {
+  id: number
+  name: string
+  minSelect: number
+  maxSelect: number
+  choices: ProductOptionChoice[]
+}
 
 export interface Product {
   id: string
@@ -27,6 +48,9 @@ export interface Product {
   categories: CategoryKey[]
   tags: string[]
   modifiers: string[]
+  sizes: ProductSize[]
+  optionGroups: ProductOptionGroup[]
+  isSoldOut?: boolean
 }
 
 export interface QuickServeItem {
@@ -56,6 +80,8 @@ export interface OrderLine {
   quantity: number
   modifiers: string[]
   image: string
+  variantId?: number
+  optionChoiceIds?: number[]
 }
 
 export interface BillTotals {
@@ -73,5 +99,6 @@ export interface HeldOrder {
   paymentMethod: PaymentMethodKey
   lines: OrderLine[]
   createdAt: string
+  createdBy?: string
 }
 

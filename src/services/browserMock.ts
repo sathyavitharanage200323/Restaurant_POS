@@ -7,7 +7,7 @@
  * the desktop backend.
  */
 
-import type { AvailabilityRecord, AuthIdentity, ElectronApi, IpcResult, MenuCategory, MenuProduct, PolicyView, PositionRecord, StaffRecord } from '../types/electron-api'
+import type { AvailabilityRecord, AuthIdentity, ElectronApi, IpcResult, MenuCategory, MenuImageFetchResult, MenuImageSearchResult, MenuProduct, PolicyView, PositionRecord, StaffRecord } from '../types/electron-api'
 import { CATEGORIES, PRODUCTS } from '../features/pos/data/sampleData'
 import type { TablesSnapshot } from '../features/tables/types'
 import { SAMPLE_TABLES_SNAPSHOT } from '../features/tables/data/sampleData'
@@ -16,24 +16,146 @@ import { SAMPLE_TABLES_SNAPSHOT } from '../features/tables/data/sampleData'
 const USERS_KEY = 'mock_users'
 const SESSIONS_KEY = 'mock_sessions'
 const CUSTOMERS_KEY = 'mock_customers'
+const DEVICES_KEY = 'mock_devices'
 
 // ΓöÇΓöÇ Tiny types ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
 interface StoredUser {
   id: number
   username: string
   fullName: string
+  email?: string | null
+  phone?: string
+  employeeId?: string | null
+  employmentStatus?: string
+  branchId?: number | null
   password: string
+  pin?: string
+  mustChangePin?: boolean
   roles: string[]
   permissions: string[]
   isActive: boolean
 }
 
+const MOCK_BRANCHES = [
+  { id: 1, uid: null, name: 'Main Branch', code: 'BR1', address: '', phone: '', isActive: true, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+  { id: 2, uid: null, name: 'Colombo Fort Branch', code: 'BR2', address: '', phone: '', isActive: true, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+  { id: 3, uid: null, name: 'Kandy Branch', code: 'BR3', address: '', phone: '', isActive: true, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+]
+
+const MOCK_PERMISSION_CATALOG = [
+  { key: 'dashboard', label: 'Dashboard', permissions: [
+    { key: 'dashboard.view', description: 'View the dashboard' },
+    { key: 'dashboard.export', description: 'Export dashboard data' },
+  ] },
+  { key: 'employees', label: 'Employee Management', permissions: [
+    { key: 'users.view', description: 'View employees' },
+    { key: 'users.manage', description: 'Create and update employees' },
+  ] },
+  { key: 'roles', label: 'Role Management', permissions: [
+    { key: 'roles.view', description: 'View roles and permissions' },
+    { key: 'roles.manage', description: 'Create and edit roles and permissions' },
+  ] },
+  { key: 'orders', label: 'Order Management', permissions: [
+    { key: 'orders.view', description: 'View orders' },
+    { key: 'orders.create', description: 'Create customer orders' },
+  ] },
+  { key: 'kitchen', label: 'Kitchen Management', permissions: [
+    { key: 'kitchen.view', description: 'View kitchen tickets' },
+    { key: 'kitchen.updateStatus', description: 'Change food preparation status' },
+  ] },
+  { key: 'billing', label: 'Billing Management', permissions: [
+    { key: 'pos.access', description: 'Use POS billing' },
+    { key: 'billing.print', description: 'Print bills and receipts' },
+  ] },
+  { key: 'payments', label: 'Payment Management', permissions: [
+    { key: 'payments.take', description: 'Take payments' },
+  ] },
+  { key: 'tables', label: 'Table Management', permissions: [
+    { key: 'tables.view', description: 'View tables' },
+    { key: 'tables.operate', description: 'Run table service' },
+  ] },
+]
+
+const MOCK_ROLES: Array<{ id: number; key: string; name: string; description: string | null; isSystem: boolean; isActive: boolean }> = [
+  { id: 1, key: 'owner', name: 'Owner', description: 'Full access', isSystem: true, isActive: true },
+  { id: 2, key: 'branch_manager', name: 'Branch Manager', description: 'Runs one branch', isSystem: true, isActive: true },
+  { id: 3, key: 'cashier', name: 'Cashier', description: 'Billing and payments', isSystem: true, isActive: true },
+  { id: 4, key: 'waiter', name: 'Waiter', description: 'Takes orders', isSystem: true, isActive: true },
+  { id: 5, key: 'kitchen_staff', name: 'Kitchen Staff', description: 'Prepares food', isSystem: true, isActive: true },
+]
+const OWNER_PERMISSIONS = [
+  'dashboard.view', 'dashboard.export', 'pos.access', 'orders.view', 'tables.view', 'tables.manage',
+  'tables.operate', 'tables.assign_waiter', 'tables.modify_others', 'reservations.manage',
+  'billing.reopen', 'billing.print', 'kitchen.view', 'menu.view', 'menu.manage',
+  'inventory.view', 'inventory.manage', 'suppliers.view', 'customers.view', 'cash.view',
+  'reports.view', 'reports.viewAll', 'reports.viewBranch', 'users.view', 'users.manage', 'users.create', 'users.update', 'users.delete',
+  'roles.view', 'roles.manage', 'roles.create', 'roles.update', 'roles.delete', 'roles.assign',
+  'permissions.view', 'permissions.manage', 'settings.view',
+  'settings.manage', 'features.manage', 'devices.manage', 'operations.view',
+  'backup.create', 'backup.restore', 'audit.view', 'staff.view', 'staff.manage',
+  'delivery_platforms.view', 'delivery_platforms.manage', 'branches.view', 'branches.manage',
+]
+
+const MOCK_ROLE_PERMISSIONS = new Map<number, string[]>([
+  [1, OWNER_PERMISSIONS],
+  [2, ['dashboard.view', 'orders.view', 'tables.view', 'kitchen.view', 'reports.view', 'reports.viewBranch', 'users.view', 'roles.view', 'branches.view']],
+  [3, ['pos.access', 'orders.view', 'payments.take', 'billing.print', 'dashboard.view']],
+  [4, ['orders.view', 'tables.view', 'tables.operate', 'orders.create', 'menu.view']],
+  [5, ['kitchen.view', 'kitchen.updateStatus', 'orders.view']],
+])
+
+/** Dev-demo accounts: the browser mock only runs in development (npm run dev). */
+const DEMO_USERS: StoredUser[] = [
+  { id: 1, username: 'owner', fullName: 'Demo Owner', password: 'DemoPass123!', pin: '1000', roles: ['owner'], permissions: OWNER_PERMISSIONS, branchId: null, employmentStatus: 'active', isActive: true },
+  { id: 2, username: 'manager', fullName: 'Demo Branch Manager', password: 'DemoPass123!', pin: '2000', roles: ['branch_manager'], permissions: MOCK_ROLE_PERMISSIONS.get(2) ?? [], branchId: 1, employmentStatus: 'active', isActive: true },
+  { id: 3, username: 'cashier', fullName: 'Demo Cashier', password: 'DemoPass123!', pin: '3000', roles: ['cashier'], permissions: MOCK_ROLE_PERMISSIONS.get(3) ?? [], branchId: 1, employmentStatus: 'active', isActive: true },
+  { id: 4, username: 'waiter', fullName: 'Demo Waiter', password: 'DemoPass123!', pin: '4000', roles: ['waiter'], permissions: MOCK_ROLE_PERMISSIONS.get(4) ?? [], branchId: 1, employmentStatus: 'active', isActive: true },
+  { id: 5, username: 'kitchen', fullName: 'Demo Kitchen Staff', password: 'DemoPass123!', pin: '5000', roles: ['kitchen_staff'], permissions: MOCK_ROLE_PERMISSIONS.get(5) ?? [], branchId: 1, employmentStatus: 'active', isActive: true },
+]
+
 type SessionStore = Record<string, AuthIdentity>
+
+interface StoredDevice {
+  id: number
+  name: string
+  status: 'pending' | 'active' | 'revoked'
+  code?: string
+  expiresAt?: string
+  pairedAt?: string | null
+  lastSeenAt?: string | null
+  createdAt: string
+}
+
+function readDevices(): StoredDevice[] {
+  try {
+    return JSON.parse(localStorage.getItem(DEVICES_KEY) ?? '[]') as StoredDevice[]
+  } catch {
+    return []
+  }
+}
+
+function writeDevices(devices: StoredDevice[]): void {
+  localStorage.setItem(DEVICES_KEY, JSON.stringify(devices))
+}
+
+function toDeviceResult(device: StoredDevice) {
+  return {
+    id: device.id,
+    name: device.name,
+    status: device.status,
+    pairedAt: device.pairedAt ?? null,
+    lastSeenAt: device.lastSeenAt ?? null,
+    createdAt: device.createdAt,
+  }
+}
 
 // ΓöÇΓöÇ Helpers ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
 function readUsers(): StoredUser[] {
   try {
-    return JSON.parse(localStorage.getItem(USERS_KEY) ?? '[]') as StoredUser[]
+    const stored = localStorage.getItem(USERS_KEY)
+    if (stored) return JSON.parse(stored) as StoredUser[]
+    writeUsers(DEMO_USERS)
+    return DEMO_USERS.map((user) => ({ ...user }))
   } catch {
     return []
   }
@@ -125,6 +247,62 @@ function readInventory(): StoredInventoryItem[] {
 
 function writeInventory(items: StoredInventoryItem[]): void {
   writeJson(INVENTORY_KEY, items)
+}
+
+function normalizeMockVariants(value: unknown): MenuProduct['variants'] {
+  if (!Array.isArray(value)) return []
+  const base = Date.now()
+  return value.map((entry, index) => {
+    const record = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
+    return {
+      id: base + index,
+      name: String(record.name ?? '').trim() || `Size ${index + 1}`,
+      priceDelta: Number(record.priceDelta) || 0,
+      sortOrder: index,
+    }
+  })
+}
+
+function normalizeMockOptionGroups(value: unknown): MenuProduct['optionGroups'] {
+  if (!Array.isArray(value)) return []
+  const base = Date.now()
+  return value.map((entry, index) => {
+    const record = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
+    const groupId = base + 1000 + index * 100
+    const choices = Array.isArray(record.choices) ? record.choices : []
+    return {
+      id: groupId,
+      name: String(record.name ?? '').trim() || `Options ${index + 1}`,
+      minSelect: Number(record.minSelect) || 0,
+      maxSelect: Number(record.maxSelect) || 1,
+      choices: choices.map((choiceEntry, choiceIndex) => {
+        const choice = (typeof choiceEntry === 'object' && choiceEntry !== null ? choiceEntry : {}) as Record<string, unknown>
+        return {
+          id: groupId + choiceIndex + 1,
+          name: String(choice.name ?? '').trim() || `Choice ${choiceIndex + 1}`,
+          priceDelta: Number(choice.priceDelta) || 0,
+        }
+      }),
+    }
+  })
+}
+
+function normalizeMockRecipe(value: unknown): MenuProduct['recipe'] {
+  if (!Array.isArray(value)) return []
+  const byId = new Map(readInventory().map((item) => [item.id, item]))
+  const seen = new Set<number>()
+  const lines: MenuProduct['recipe'] = []
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue
+    const record = entry as Record<string, unknown>
+    const inventoryItemId = Number(record.inventoryItemId)
+    const quantity = Number(record.quantity)
+    const item = byId.get(inventoryItemId)
+    if (!item || !Number.isFinite(quantity) || quantity <= 0 || seen.has(inventoryItemId)) continue
+    seen.add(inventoryItemId)
+    lines.push({ inventoryItemId, name: item.name, unit: item.unit, quantity })
+  }
+  return lines
 }
 
 interface StoredCustomer {
@@ -307,9 +485,34 @@ function touchSummary(snapshot: TablesSnapshot): void {
   } as any
 }
 
-const MENU_KEY = 'mock_menu_state'
+const MENU_KEY = 'mock_menu_state_v2'
 
-interface MockMenuState {
+function mockCodePrefix(categoryKey: string): string {
+  const words = categoryKey.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  if (words.length === 0) return 'MN'
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase()
+  return words.map((word) => word[0]).join('').slice(0, 4).toUpperCase()
+}
+
+function mockNextCode(categoryKey: string, existing: string[]): string {
+  const prefix = mockCodePrefix(categoryKey)
+  const pattern = new RegExp(`^${prefix}-(\\d+)$`)
+  const taken = new Set(existing.map((code) => code.trim().toUpperCase()))
+  let max = 0
+  for (const code of taken) {
+    const match = pattern.exec(code)
+    if (match) max = Math.max(max, Number(match[1]))
+  }
+  let next = max + 1
+  let code = `${prefix}-${String(next).padStart(3, '0')}`
+  while (taken.has(code)) {
+    next += 1
+    code = `${prefix}-${String(next).padStart(3, '0')}`
+  }
+  return code
+}
+
+export interface MockMenuState {
   categories: MenuCategory[]
   products: MenuProduct[]
 }
@@ -356,6 +559,11 @@ function initialMenuState(): MockMenuState {
       badge: p.badge ?? null,
       tags: p.tags,
       modifiers: p.modifiers,
+      station: 'kitchen',
+      taxGroup: 'standard',
+      recipe: [],
+      variants: [],
+      optionGroups: [],
       isAvailable: true,
       isSoldOut: false,
       stockTracked: false,
@@ -485,6 +693,12 @@ export const browserMock: ElectronApi = {
           id: u.id,
           username: u.username,
           fullName: u.fullName,
+          email: u.email ?? null,
+          phone: u.phone ?? '',
+          employeeId: u.employeeId ?? null,
+          employmentStatus: u.employmentStatus ?? 'active',
+          branchId: u.branchId ?? null,
+          branchName: MOCK_BRANCHES.find((b) => b.id === u.branchId)?.name ?? null,
           roles: u.roles,
           permissions: u.permissions ?? [],
           isActive: u.isActive,
@@ -495,17 +709,57 @@ export const browserMock: ElectronApi = {
     async createUser(_token, input) {
       const users = readUsers()
       const id = users.reduce((max, u) => Math.max(max, u.id), 0) + 1
+      const rolePerms = new Set<string>()
+      for (const roleKey of input.roleKeys) {
+        const role = MOCK_ROLES.find((item) => item.key === roleKey)
+        for (const key of MOCK_ROLE_PERMISSIONS.get(role?.id ?? 0) ?? []) rolePerms.add(key)
+      }
       const user: StoredUser = {
         id,
         username: input.username,
         fullName: input.fullName,
+        email: input.email ?? null,
+        phone: input.phone ?? '',
+        employeeId: input.employeeId ?? null,
+        employmentStatus: input.employmentStatus ?? 'active',
+        branchId: input.branchId ?? 1,
         password: input.password,
         roles: input.roleKeys,
-        permissions: [],
+        permissions: [...rolePerms],
         isActive: true,
       }
       writeUsers([...users, user])
-      return ok({ id: user.id, username: user.username, fullName: user.fullName, roles: user.roles, permissions: user.permissions ?? [], isActive: true })
+      return ok({ id: user.id, username: user.username, fullName: user.fullName, email: user.email ?? null, phone: user.phone ?? '', employeeId: user.employeeId ?? null, employmentStatus: user.employmentStatus ?? 'active', branchId: user.branchId ?? 1, branchName: MOCK_BRANCHES.find((b) => b.id === user.branchId)?.name ?? null, roles: user.roles, permissions: user.permissions ?? [], isActive: true })
+    },
+
+    async updateUser(_token, userId, input) {
+      const users = readUsers()
+      const existing = users.find((u) => u.id === userId)
+      if (!existing) return fail('User not found.')
+      const roleKeys = input.roleKeys ?? existing.roles
+      const rolePerms = new Set<string>()
+      for (const roleKey of roleKeys) {
+        const role = MOCK_ROLES.find((item) => item.key === roleKey)
+        for (const key of MOCK_ROLE_PERMISSIONS.get(role?.id ?? 0) ?? []) rolePerms.add(key)
+      }
+      const updated: StoredUser = {
+        ...existing,
+        fullName: input.fullName ?? existing.fullName,
+        email: input.email ?? existing.email,
+        phone: input.phone ?? existing.phone,
+        employeeId: input.employeeId ?? existing.employeeId,
+        employmentStatus: input.employmentStatus ?? existing.employmentStatus,
+        branchId: input.branchId ?? existing.branchId,
+        roles: roleKeys,
+        permissions: [...rolePerms],
+      }
+      writeUsers(users.map((u) => (u.id === userId ? updated : u)))
+      return ok({ id: updated.id, username: updated.username, fullName: updated.fullName, email: updated.email ?? null, phone: updated.phone ?? '', employeeId: updated.employeeId ?? null, employmentStatus: updated.employmentStatus ?? 'active', branchId: updated.branchId ?? null, branchName: MOCK_BRANCHES.find((b) => b.id === updated.branchId)?.name ?? null, roles: updated.roles, isActive: updated.isActive })
+    },
+
+    async resetPassword(_token, userId, _newPassword) {
+      if (!readUsers().some((u) => u.id === userId)) return fail('User not found.')
+      return ok({ reset: true, userId })
     },
 
     async setUserActive(_token, userId, isActive) {
@@ -515,17 +769,295 @@ export const browserMock: ElectronApi = {
       if (!updated) return fail('User not found.')
       return ok({ id: updated.id, username: updated.username, fullName: updated.fullName, roles: updated.roles, permissions: updated.permissions ?? [], isActive: updated.isActive })
     },
+
+    async listPinUsers() {
+      return ok(
+        readUsers()
+          .filter((u) => u.isActive)
+          .map((u) => ({ id: u.id, fullName: u.fullName, roles: u.roles, hasPin: Boolean(u.pin) })),
+      )
+    },
+
+    async loginPin(userId, pin) {
+      const user = readUsers().find((u) => u.id === userId && u.isActive)
+      if (!user || !user.pin || user.pin !== pin) return fail('Invalid PIN.')
+      const identity: AuthIdentity = {
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        roles: user.roles,
+        permissions: user.permissions,
+      }
+      const token = makeToken()
+      const sessions = readSessions()
+      sessions[token] = identity
+      writeSessions(sessions)
+      return ok({ token, identity, mustChangePin: Boolean(user.mustChangePin) })
+    },
+
+    async setPin(_token, userId, pin) {
+      const users = readUsers()
+      if (!users.some((u) => u.id === userId)) return fail('User not found.')
+      writeUsers(users.map((u) => (u.id === userId ? { ...u, pin, mustChangePin: true } : u)))
+      return ok({ userId, mustChangePin: true })
+    },
+
+    async changePin(token, currentPin, newPin) {
+      const identity = readSessions()[token]
+      if (!identity) return fail('Session expired.')
+      const users = readUsers()
+      const user = users.find((u) => u.id === identity.userId)
+      if (!user || user.pin !== currentPin) return fail('The current PIN is incorrect.')
+      writeUsers(
+        users.map((u) => (u.id === user.id ? { ...u, pin: newPin, mustChangePin: false } : u)),
+      )
+      return ok({ changed: true })
+    },
+
+    async unlockUser(_targetUserId: number, _managerUserId: number, _managerPin: string) {
+      return ok({ unlocked: true, userId: _targetUserId })
+    },
+  },
+
+  devices: {
+    async createPairingCode(_token, name) {
+      const devices = readDevices()
+      const id = devices.reduce((max, device) => Math.max(max, device.id), 0) + 1
+      const code = String(Math.floor(Math.random() * 100_000_000)).padStart(8, '0')
+      const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString()
+      devices.push({
+        id,
+        name,
+        status: 'pending',
+        code,
+        expiresAt,
+        createdAt: new Date().toISOString(),
+      })
+      writeDevices(devices)
+      return ok({ deviceId: id, code, expiresAt })
+    },
+
+    async pair(code) {
+      const devices = readDevices()
+      const match = devices.find(
+        (device) =>
+          device.status === 'pending' &&
+          device.code === code &&
+          (device.expiresAt ?? '') > new Date().toISOString(),
+      )
+      if (!match) return fail('Invalid or expired pairing code.')
+      match.status = 'active'
+      match.pairedAt = new Date().toISOString()
+      writeDevices(devices)
+      return ok(toDeviceResult(match))
+    },
+
+    async list() {
+      return ok(readDevices().map(toDeviceResult))
+    },
+
+    async revoke(_token, id) {
+      const devices = readDevices()
+      const device = devices.find((item) => item.id === id)
+      if (!device) return fail('Device not found.')
+      device.status = 'revoked'
+      writeDevices(devices)
+      return ok(toDeviceResult(device))
+    },
+  },
+
+  kitchen: {
+    async board() {
+      const snap = readTablesSnapshot()
+      const orders = (snap.orders as any[]).filter(
+        (o: any) =>
+          !['completed', 'cancelled', 'refunded', 'merged', 'split'].includes(o.status) &&
+          (o.lines ?? []).some((l: any) =>
+            ['sent', 'preparing', 'ready'].includes(l.kitchenStatus ?? 'new'),
+          ),
+      )
+      return ok(
+        orders.map((o: any) => ({
+          orderId: o.id,
+          orderNo: o.orderNo,
+          tableName: o.tableName ?? null,
+          customerName: o.customerName ?? null,
+          orderType: o.orderType,
+          note: o.note ?? null,
+          createdAt: o.createdAt,
+          lines: (o.lines ?? [])
+            .filter((l: any) =>
+              ['sent', 'preparing', 'ready', 'cancelled'].includes(l.kitchenStatus),
+            )
+            .map((l: any) => ({
+              id: l.id,
+              name: l.name,
+              quantity: l.quantity,
+              modifier: l.modifier ?? null,
+              status: l.kitchenStatus,
+              sentAt: l.sentAt ?? null,
+              readyAt: l.readyAt ?? null,
+              cancelReason: l.cancelReason ?? null,
+              station: l.station ?? 'kitchen',
+            })),
+        })),
+      )
+    },
+    async advance(_token, orderId, action) {
+      const snap = readTablesSnapshot()
+      const o: any = snap.orders.find((x: any) => x.id === orderId)
+      if (!o) return fail('Kitchen ticket not found.')
+      const lines = (o.lines ?? []).filter((l: any) =>
+        ['sent', 'preparing', 'ready'].includes(l.kitchenStatus),
+      )
+      if (action === 'start') {
+        for (const l of lines) if (l.kitchenStatus === 'sent') l.kitchenStatus = 'preparing'
+      } else if (action === 'ready') {
+        for (const l of lines) if (l.kitchenStatus === 'preparing') l.kitchenStatus = 'ready'
+      } else if (action === 'served') {
+        for (const l of lines) if (l.kitchenStatus === 'ready') l.kitchenStatus = 'served'
+      } else if (lines.some((l: any) => l.kitchenStatus === 'ready')) {
+        for (const l of lines) if (l.kitchenStatus === 'ready') l.kitchenStatus = 'preparing'
+      } else {
+        for (const l of lines) if (l.kitchenStatus === 'preparing') l.kitchenStatus = 'sent'
+      }
+      writeTablesSnapshot(snap)
+      return ok({
+        orderId,
+        orderNo: o.orderNo,
+        tableName: o.tableName ?? null,
+        customerName: o.customerName ?? null,
+        orderType: o.orderType,
+        note: o.note ?? null,
+        createdAt: o.createdAt,
+        lines: [],
+      })
+    },
+  },
+
+  operations: {
+    async snapshot() {
+      const snap = readTablesSnapshot()
+      const orders = snap.orders as any[]
+      const tables = snap.tables as any[]
+      const lowStock = readInventory()
+        .filter((item) => item.stockTracked && item.stockQty <= item.reorderLevel)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          unit: item.unit,
+          stockQty: item.stockQty,
+          reorderLevel: item.reorderLevel,
+        }))
+      return ok({
+        generatedAt: new Date().toISOString(),
+        openOrders: orders.filter((order) => ['new', 'preparing', 'ready'].includes(order.status)).length,
+        lateTickets: 0,
+        occupiedTables: tables.filter((table) => table.status === 'occupied').length,
+        todaySalesCents: 0,
+        todayOrderCount: 0,
+        lowStock,
+        sync: { enabled: false, connected: false, pendingCount: 0, lastError: null },
+      })
+    },
   },
 
   rbac: {
     async listRoles() {
-      return ok([{ id: 1, key: 'owner', name: 'Owner' }])
+      return ok(MOCK_ROLES.map((r) => ({ id: r.id, key: r.key, name: r.name })))
+    },
+    async listRolesDetailed() {
+      return ok(MOCK_ROLES.map((r) => ({ ...r, permissionKeys: MOCK_ROLE_PERMISSIONS.get(r.id) ?? [], userCount: readUsers().filter((u) => u.roles.includes(r.key)).length })))
+    },
+    async getRole(_token, roleId) {
+      const role = MOCK_ROLES.find((r) => r.id === roleId)
+      if (!role) return fail('Role was not found.')
+      return ok({ ...role, permissionKeys: MOCK_ROLE_PERMISSIONS.get(role.id) ?? [], userCount: readUsers().filter((u) => u.roles.includes(role.key)).length })
+    },
+    async createRole(_token, input) {
+      const id = MOCK_ROLES.reduce((max, r) => Math.max(max, r.id), 0) + 1
+      const key = input.key ?? `custom_${input.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${id}`
+      const role = { id, key, name: input.name, description: input.description ?? null, isSystem: false, isActive: input.isActive ?? true }
+      MOCK_ROLES.push(role)
+      MOCK_ROLE_PERMISSIONS.set(id, input.permissionKeys ?? [])
+      return ok({ ...role, permissionKeys: input.permissionKeys ?? [], userCount: 0 })
+    },
+    async updateRole(_token, roleId, patch) {
+      const role = MOCK_ROLES.find((r) => r.id === roleId)
+      if (!role) return fail('Role was not found.')
+      if (role.isSystem) return fail('Built-in roles cannot be changed.')
+      if (patch.name !== undefined) role.name = patch.name
+      if (patch.description !== undefined) role.description = patch.description ?? null
+      if (patch.isActive !== undefined) role.isActive = patch.isActive
+      if (patch.permissionKeys !== undefined) MOCK_ROLE_PERMISSIONS.set(roleId, patch.permissionKeys)
+      return ok({ ...role, permissionKeys: MOCK_ROLE_PERMISSIONS.get(roleId) ?? [], userCount: readUsers().filter((u) => u.roles.includes(role.key)).length })
+    },
+    async deleteRole(_token, roleId) {
+      const index = MOCK_ROLES.findIndex((r) => r.id === roleId)
+      if (index < 0) return fail('Role was not found.')
+      if (MOCK_ROLES[index]!.isSystem) return fail('Built-in roles cannot be deleted.')
+      MOCK_ROLES.splice(index, 1)
+      MOCK_ROLE_PERMISSIONS.delete(roleId)
+      return ok({ deleted: true, id: roleId })
+    },
+    async duplicateRole(_token, roleId, name) {
+      const source = MOCK_ROLES.find((r) => r.id === roleId)
+      if (!source) return fail('Role was not found.')
+      const id = MOCK_ROLES.reduce((max, r) => Math.max(max, r.id), 0) + 1
+      const role = { ...source, id, key: `custom_${source.key}_copy_${id}`, name: name ?? `${source.name} Copy`, isSystem: false }
+      MOCK_ROLES.push(role)
+      MOCK_ROLE_PERMISSIONS.set(id, [...(MOCK_ROLE_PERMISSIONS.get(source.id) ?? [])])
+      return ok({ ...role, permissionKeys: MOCK_ROLE_PERMISSIONS.get(id) ?? [], userCount: 0 })
+    },
+    async setRoleActive(_token, roleId, isActive) {
+      const role = MOCK_ROLES.find((r) => r.id === roleId)
+      if (!role) return fail('Role was not found.')
+      if (role.isSystem) return fail('Built-in roles cannot be deactivated.')
+      role.isActive = isActive
+      return ok({ ...role, permissionKeys: MOCK_ROLE_PERMISSIONS.get(roleId) ?? [], userCount: 0 })
+    },
+    async listUsersForRole(_token, roleId) {
+      const role = MOCK_ROLES.find((r) => r.id === roleId)
+      if (!role) return fail('Role was not found.')
+      return ok(readUsers().filter((u) => u.roles.includes(role.key)).map((u) => ({ id: u.id, username: u.username, fullName: u.fullName, isActive: u.isActive, branchId: u.branchId ?? null })))
+    },
+    async permissionCatalog() {
+      return ok(MOCK_PERMISSION_CATALOG)
+    },
+    async assignableRoles() {
+      return ok(MOCK_ROLES.filter((r) => r.key !== 'owner' && r.isActive).map((r) => ({ id: r.id, key: r.key, name: r.name })))
     },
     async listPermissions() {
-      return ok([])
+      return ok(MOCK_PERMISSION_CATALOG.flatMap((group) => group.permissions.map((p, index) => ({ id: index + 1, key: p.key, description: p.description }))))
     },
-    async assignRole() {
+    async assignRole(_token, userId, roleKey) {
+      const users = readUsers().map((u) => (u.id === userId && !u.roles.includes(roleKey) ? { ...u, roles: [...u.roles, roleKey] } : u))
+      writeUsers(users)
       return ok({ assigned: true })
+    },
+  },
+
+  branches: {
+    async list() {
+      return ok(MOCK_BRANCHES)
+    },
+    async create(_token, input) {
+      const id = MOCK_BRANCHES.reduce((max, b) => Math.max(max, b.id), 0) + 1
+      const branch = { id, uid: null, name: input.name, code: input.code.toUpperCase(), address: input.address ?? '', phone: input.phone ?? '', isActive: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+      MOCK_BRANCHES.push(branch)
+      return ok(branch)
+    },
+    async update(_token, branchId, input) {
+      const branch = MOCK_BRANCHES.find((b) => b.id === branchId)
+      if (!branch) return fail('Branch was not found.')
+      Object.assign(branch, input, { code: (input.code ?? branch.code).toUpperCase(), updatedAt: new Date().toISOString() })
+      return ok(branch)
+    },
+    async setActive(_token, branchId, isActive) {
+      const branch = MOCK_BRANCHES.find((b) => b.id === branchId)
+      if (!branch) return fail('Branch was not found.')
+      branch.isActive = isActive
+      return ok(branch)
     },
   },
 
@@ -540,9 +1072,12 @@ export const browserMock: ElectronApi = {
         { key: 'table_min_charge', name: 'Table and Area Minimum Charges', classification: 'OPTIONAL' as const, enabled: false, dependencies: ['tables'] },
         { key: 'customers', name: 'Customers', classification: 'OPTIONAL' as const, enabled: true, dependencies: [] },
         { key: 'menu_management', name: 'Menu Management', classification: 'OPTIONAL' as const, enabled: true, dependencies: [] },
+        { key: 'kitchen_kot', name: 'Kitchen KOT', classification: 'OPTIONAL' as const, enabled: true, dependencies: ['dashboard'] },
+        { key: 'staff', name: 'Staff Directory', classification: 'OPTIONAL' as const, enabled: true, dependencies: ['dashboard'] },
         { key: 'inventory', name: 'Inventory', classification: 'OPTIONAL' as const, enabled: true, dependencies: [] },
         { key: 'reports_analytics', name: 'Reports & Analytics', classification: 'OPTIONAL' as const, enabled: true, dependencies: [] },
         { key: 'settings', name: 'Settings', classification: 'CORE' as const, enabled: true, dependencies: [] },
+        { key: 'rbac', name: 'Roles & Permissions', classification: 'CORE' as const, enabled: true, dependencies: [] },
       ])
     },
     async listPresets() {
@@ -563,6 +1098,9 @@ export const browserMock: ElectronApi = {
         'branch.name': 'Main Branch',
         'terminal.id': 'TERM-01',
         'localization.timezone': 'Asia/Colombo',
+        'security.pinLoginUserId': 0,
+        'kitchen.warnMinutes': 5,
+        'kitchen.lateMinutes': 15,
       })
     },
     async update() {
@@ -591,6 +1129,7 @@ export const browserMock: ElectronApi = {
   tables: {
     async list() { return ok(readTablesSnapshot()) },
     async preview() { return ok(readTablesSnapshot()) },
+    async summary() { return ok(readTablesSnapshot().summary) },
     async create(_token: string, input: any) {
       const snap = readTablesSnapshot(); const id = nextId(snap.tables)
       const zone: any = snap.zones.find((z:any) => z.id === input.zoneId) ?? snap.zones[0]
@@ -608,6 +1147,7 @@ export const browserMock: ElectronApi = {
     async assignWaiter(_token: string, tableId: number, userId: number | null) { const snap=readTablesSnapshot(); const t:any=snap.tables.find((x:any)=>x.id===tableId); if(!t) return fail('Table not found.'); const staff:any=snap.staff.find((s:any)=>s.id===userId); t.waiterUserId=userId??null; t.waiterName=staff?.fullName??null; writeTablesSnapshot(snap); return ok(t) },
     async assignZoneWaiter(_token: string, zoneId: number, userId: number | null) { return ok({ zoneId, userId, tablesUpdated: 0 }) },
     async setGuests(_token: string, tableId: number, guests: number) { const snap=readTablesSnapshot(); const t:any=snap.tables.find((x:any)=>x.id===tableId); if(!t) return fail('Table not found.'); t.guests=guests; writeTablesSnapshot(snap); return ok(t) },
+    async seatGuests(_token: string, tableId: number, guests: number) { const snap=readTablesSnapshot(); const t:any=snap.tables.find((x:any)=>x.id===tableId); if(!t) return fail('Table not found.'); t.status='occupied'; t.guests=guests; t.occupancyStartedAt=t.occupancyStartedAt||new Date().toISOString(); touchSummary(snap); writeTablesSnapshot(snap); return ok(t) },
     reservations: {
       async create(_token: string, input: any) { const snap=readTablesSnapshot(); const id=nextId(snap.reservations); const zone:any=snap.zones.find((z:any)=>z.id===input.preferredZoneId); const table:any=snap.tables.find((t:any)=>t.id===input.tableId); const rec:any={id, customerId:1, customerName:input.customerName, customerPhone:input.phone??null, tableId:input.tableId??null, tableName:table?.number??null, reservationAt:input.reservationAt, guests:input.guests, status:'upcoming', paymentStatus:'pending', notes:input.notes??null, checkedInAt:null, preferredZoneId:input.preferredZoneId??null, preferredZoneName:zone?.name??null, specialRequests:input.specialRequests??null}; snap.reservations.unshift(rec); if(table){ table.status='reserved'; table.activeReservationId=id; } touchSummary(snap); writeTablesSnapshot(snap); return ok(rec) },
       async update(_token: string, input: any) { const snap=readTablesSnapshot(); const r:any=snap.reservations.find((x:any)=>x.id===input.id); if(!r) return fail('Reservation not found.'); const zone:any=snap.zones.find((z:any)=>z.id===input.preferredZoneId); const table:any=snap.tables.find((t:any)=>t.id===input.tableId); Object.assign(r,{customerName:input.customerName, customerPhone:input.phone??null, tableId:input.tableId??null, tableName:table?.number??null, reservationAt:input.reservationAt, guests:input.guests, notes:input.notes??null, preferredZoneId:input.preferredZoneId??null, preferredZoneName:zone?.name??null, specialRequests:input.specialRequests??null}); writeTablesSnapshot(snap); return ok(r) },
@@ -621,12 +1161,17 @@ export const browserMock: ElectronApi = {
       async open(_token: string, input: any) { const snap=readTablesSnapshot(); const id=nextId(snap.orders); const table:any=snap.tables.find((t:any)=>t.id===input.tableId); const order:any={id, orderNo:'DEMO-' + String(id).padStart(6,'0'), tableId:input.tableId??null, tableName:table?.number??null, customerId:input.customerId??null, customerName:null, reservationId:input.reservationId??null, orderType:'dine_in', status:'new', paymentStatus:'unpaid', paymentMethod:null, cashierName:'Demo', discountAmount:0, serviceCharge:0, taxAmount:0, note:input.note??null, isSplit:false, mergedIntoOrderId:null, createdAt:new Date().toISOString(), billPrintedAt:null, completedAt:null, lines:[]}; snap.orders.unshift(order); if(table){ table.status='occupied'; table.occupancyStartedAt=table.occupancyStartedAt||new Date().toISOString(); table.lastOrderAt=new Date().toISOString(); if(input.guests) table.guests=input.guests; } touchSummary(snap); writeTablesSnapshot(snap); return ok(order) },
       async advance(_token: string, orderId: number, status: any) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.status=status; if(status==='completed'){ o.completedAt=new Date().toISOString(); o.paymentStatus='paid'; const t:any=snap.tables.find((x:any)=>x.id===o.tableId); if(t){ t.status='cleaning'; t.guests=0; t.occupancyStartedAt=null; } } touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
       async reopen(_token: string, orderId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.status='new'; o.completedAt=null; o.paymentStatus='unpaid'; touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
-      async addLine(_token: string, orderId: number, line: any) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); const allLines=snap.orders.flatMap((x:any)=>x.lines||[]); const id=nextId(allLines.length?allLines:[{id:1000}]); o.lines.push({id, orderId, name:line.name, unitPrice:line.unitPrice, quantity:line.quantity, modifier:line.modifier??null, imageRef:null, sortOrder:o.lines.length}); writeTablesSnapshot(snap); return ok(o) },
+      async addLine(_token: string, orderId: number, line: any) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); const allLines=snap.orders.flatMap((x:any)=>x.lines||[]); const id=nextId(allLines.length?allLines:[{id:1000}]); o.lines.push({id, orderId, name:line.name, unitPrice:line.unitPrice, quantity:line.quantity, modifier:line.modifier??null, imageRef:null, sortOrder:o.lines.length, kitchenStatus:'new', station:line.station??'kitchen'}); writeTablesSnapshot(snap); return ok(o) },
       async updateLine(_token: string, _orderId: number, lineId: number, patch: any) { const snap=readTablesSnapshot(); for(const o of snap.orders as any[]){ const l=(o.lines||[]).find((x:any)=>x.id===lineId); if(l){ if(patch.quantity!=null) l.quantity=patch.quantity; if(patch.unitPrice!=null) l.unitPrice=patch.unitPrice; if(patch.name!=null) l.name=patch.name; writeTablesSnapshot(snap); return ok(o); } } return fail('Line not found.') },
       async removeLine(_token: string, _orderId: number, lineId: number) { const snap=readTablesSnapshot(); for(const o of snap.orders as any[]){ const idx=(o.lines||[]).findIndex((x:any)=>x.id===lineId); if(idx>=0){ if(o.lines.length<=1) return fail('An order must keep at least one item.'); o.lines.splice(idx,1); writeTablesSnapshot(snap); return ok(o); } } return fail('Line not found.') },
+      async sendToKitchen(_token: string, orderId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); const unsent=(o.lines||[]).filter((l:any)=>!l.kitchenStatus||l.kitchenStatus==='new'); if(unsent.length===0) return fail('There are no new items to send.'); for(const l of unsent){ l.kitchenStatus='sent'; l.sentAt=new Date().toISOString() } writeTablesSnapshot(snap); return ok(o) },
+      async setLineStatus(_token: string, orderId: number, lineId: number, status: 'preparing'|'ready'|'served') { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); const l:any=o?.lines.find((x:any)=>x.id===lineId); if(!l) return fail('Line not found.'); l.kitchenStatus=status; if(status==='ready') l.readyAt=new Date().toISOString(); if(status==='served') l.servedAt=new Date().toISOString(); writeTablesSnapshot(snap); return ok(o) },
+      async cancelLine(_token: string, orderId: number, lineId: number, reason: string) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); const l:any=o?.lines.find((x:any)=>x.id===lineId); if(!l) return fail('Line not found.'); l.kitchenStatus='cancelled'; l.cancelReason=reason; writeTablesSnapshot(snap); return ok(o) },
       async setNote(_token: string, orderId: number, note: string | null) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.note=note; writeTablesSnapshot(snap); return ok(o) },
       async settle(_token: string, orderId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.status='completed'; o.paymentStatus='paid'; o.completedAt=new Date().toISOString(); const t:any=snap.tables.find((x:any)=>x.id===o.tableId); if(t){ t.status='cleaning'; t.guests=0; t.occupancyStartedAt=null; } touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
+      async requestBill(_token: string, orderId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.id===orderId); if(!o) return fail('Order not found.'); o.billRequestedAt=o.billRequestedAt||new Date().toISOString(); writeTablesSnapshot(snap); return ok(o) },
       async sendToKds() { return ok({ sent: true, ticketId: 1, orderNumber: 'DEMO' }) },
+      async sendFromPos(_token: string, input: any) { const snap=readTablesSnapshot(); const id=nextId(snap.orders); const payload=(typeof input==='object'&&input!==null?input:{}) as any; const lines=Array.isArray(payload.lines)?payload.lines:[]; if(lines.length===0) return fail('Add items before sending to the kitchen.'); const order:any={id, orderNo:'KIT-'+String(id).padStart(6,'0'), tableId:null, tableName:null, customerId:null, customerName:null, reservationId:null, orderType:payload.orderType??'takeaway', status:'new', paymentStatus:'unpaid', paymentMethod:null, cashierName:'Demo', discountAmount:0, serviceCharge:0, taxAmount:0, note:payload.note??null, isSplit:false, isKitchenTicket:true, mergedIntoOrderId:null, createdAt:new Date().toISOString(), billPrintedAt:null, completedAt:null, lines:lines.map((l:any, i:number)=>({ id:id*1000+i, orderId:id, name:String(l.name??'Item'), unitPrice:Number(l.unitPrice)||0, quantity:Number(l.quantity)||1, modifier:l.modifier??null, imageRef:null, sortOrder:i, kitchenStatus:'sent', sentAt:new Date().toISOString(), station:l.station??'kitchen' }))}; snap.orders.unshift(order); touchSummary(snap); writeTablesSnapshot(snap); return ok(order) },
     },
     async transfer(_token: string, sourceTableId: number, destinationTableId: number) { const snap=readTablesSnapshot(); const o:any=snap.orders.find((x:any)=>x.tableId===sourceTableId && !['completed','cancelled'].includes(x.status)); if(!o) return fail('No active order.'); const from:any=snap.tables.find((t:any)=>t.id===sourceTableId); const to:any=snap.tables.find((t:any)=>t.id===destinationTableId); if(!to) return fail('Table not found.'); o.tableId=destinationTableId; o.tableName=to.number; if(from){from.status='available'; from.guests=0; from.occupancyStartedAt=null;} to.status='occupied'; to.occupancyStartedAt=to.occupancyStartedAt||new Date().toISOString(); touchSummary(snap); writeTablesSnapshot(snap); return ok(o) },
     async merge(_token: string, primaryTableId: number, _tableIds: number[]) { const snap=readTablesSnapshot(); const order:any=snap.orders.find((o:any)=>o.tableId===primaryTableId && !['completed','cancelled'].includes(o.status)); if(!order) return fail('No active order to merge.'); return ok(order) },
@@ -869,7 +1414,7 @@ export const browserMock: ElectronApi = {
         return ok({ deleted: true, id: itemId })
       },
     },
-    branches: async () => {
+    branches: async (_token: string) => {
       // Browser mock: return the three standard branches as stored data.
       return ok([
         { id: 1, uid: 'branch-main', name: 'Main Branch', code: 'BR1', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
@@ -877,7 +1422,7 @@ export const browserMock: ElectronApi = {
         { id: 3, uid: 'branch-kandy', name: 'Kandy Branch', code: 'BR3', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
       ])
     },
-    ensureBranches: async () => {
+    ensureBranches: async (_token: string) => {
       return ok([
         { id: 1, uid: 'branch-main', name: 'Main Branch', code: 'BR1', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
         { id: 2, uid: 'branch-colombo-fort', name: 'Colombo Fort Branch', code: 'BR2', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
@@ -1051,6 +1596,33 @@ export const browserMock: ElectronApi = {
         })),
       })
     },
+    async listSales() {
+      return ok([])
+    },
+    async getSale() {
+      return fail('POS sale not found.')
+    },
+  },
+
+  refunds: {
+    async create(_token: string, input: unknown) {
+      const payload = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
+      return ok({
+        id: Date.now(),
+        saleId: typeof payload.saleId === 'number' ? payload.saleId : null,
+        orderId: typeof payload.orderId === 'number' ? payload.orderId : null,
+        receiptNo: null,
+        amount: Number(payload.amount) || 0,
+        paymentMethod: 'cash',
+        reason: String(payload.reason ?? ''),
+        createdBy: null,
+        createdByName: 'Demo',
+        createdAt: new Date().toISOString(),
+      })
+    },
+    async list() {
+      return ok([])
+    },
   },
 
   menu: {
@@ -1111,12 +1683,17 @@ export const browserMock: ElectronApi = {
       const state = readMenuState()
       const now = new Date().toISOString()
       const name = String(v.name ?? '').trim()
-      const code = String(v.code ?? '').trim() || `C-${Date.now().toString().slice(-4)}`
       const price = Number(v.price)
       if (!name || !Number.isFinite(price) || price <= 0) return fail('Name and a valid price are required.')
-      if (state.products.some((p) => p.sku === code)) return fail(`Item code "${code}" is already in use.`)
       const categoryKey = String(v.categoryKey ?? v.category ?? 'hot-dishes')
       const category = state.categories.find((c) => c.key === categoryKey) ?? state.categories[0]
+      const autoCode = v.autoCode === true
+      const typedCode = String(v.code ?? '').trim()
+      const code =
+        autoCode || !typedCode
+          ? mockNextCode(category?.key ?? categoryKey, state.products.map((p) => p.sku))
+          : typedCode
+      if (state.products.some((p) => p.sku === code)) return fail(`Item code "${code}" is already in use.`)
       const imageInput = typeof v.image === 'string' ? v.image.trim() : ''
       const savedImage = imageInput && imageInput.length < 1_500_000
         ? (() => { try { localStorage.setItem(`mock_menu_image_${Date.now()}`, imageInput); return `mock-image:${Date.now()}` } catch { return '' } })()
@@ -1141,6 +1718,11 @@ export const browserMock: ElectronApi = {
         badge: typeof v.badge === 'string' && v.badge.trim() ? v.badge.trim() : null,
         tags: Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === 'string') : [],
         modifiers: Array.isArray(v.modifiers) ? v.modifiers.filter((t): t is string => typeof t === 'string') : [],
+        station: typeof v.station === 'string' && v.station.trim() ? v.station.trim() : 'kitchen',
+        taxGroup: typeof v.taxGroup === 'string' && v.taxGroup.trim() ? v.taxGroup.trim() : 'standard',
+        recipe: normalizeMockRecipe(v.recipe),
+        variants: normalizeMockVariants(v.variants),
+        optionGroups: normalizeMockOptionGroups(v.optionGroups),
         isAvailable: v.isAvailable !== false,
         isSoldOut: false,
         stockTracked: false,
@@ -1164,6 +1746,11 @@ export const browserMock: ElectronApi = {
       if (typeof v.name === 'string' && v.name.trim()) product.name = v.name.trim()
       if (typeof v.code === 'string' && v.code.trim()) product.sku = product.code = v.code.trim()
       if (typeof v.description === 'string') product.description = v.description.trim()
+      if (typeof v.station === 'string' && v.station.trim()) product.station = v.station.trim()
+      if (typeof v.taxGroup === 'string' && v.taxGroup.trim()) product.taxGroup = v.taxGroup.trim()
+      if (v.recipe !== undefined) product.recipe = normalizeMockRecipe(v.recipe)
+      if (v.variants !== undefined) product.variants = normalizeMockVariants(v.variants)
+      if (v.optionGroups !== undefined) product.optionGroups = normalizeMockOptionGroups(v.optionGroups)
       if (Number.isFinite(Number(v.price)) && Number(v.price) > 0) product.price = product.basePrice = product.effectivePrice = Number(v.price)
       if (Number.isFinite(Number(v.costPrice))) product.costPrice = Number(v.costPrice)
       if (typeof v.categoryKey === 'string') {
@@ -1207,6 +1794,84 @@ export const browserMock: ElectronApi = {
       product.updatedAt = new Date().toISOString()
       writeMenuState(state)
       return ok(product)
+    },
+    async searchImages(_token: string, query: string) {
+      const q = query.trim()
+      if (q.length < 2) return fail('Enter at least 2 characters to search images.')
+      const url = new URL('https://api.openverse.org/v1/images/')
+      url.searchParams.set('q', q)
+      url.searchParams.set('license', 'by,by-sa,cc0,pdm')
+      url.searchParams.set('page_size', '16')
+      url.searchParams.set('mature', 'false')
+      try {
+        const response = await fetch(url, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(15_000),
+        })
+        if (!response.ok) return fail('Image search is unavailable right now. Try again in a moment.')
+        const payload = (await response.json()) as { results?: Array<Record<string, unknown>> }
+        const allowedLicenses = new Set(['by', 'by-sa', 'cc0', 'pdm'])
+        const seen = new Set<string>()
+        const images: MenuImageSearchResult[] = []
+        for (const entry of payload.results ?? []) {
+          const id = typeof entry.id === 'string' ? entry.id : ''
+          const imageUrl = typeof entry.url === 'string' ? entry.url : ''
+          const thumbnailUrl = typeof entry.thumbnail === 'string' ? entry.thumbnail : ''
+          const licenseKey = typeof entry.license === 'string' ? entry.license.toLowerCase() : ''
+          if (!id || !imageUrl || !thumbnailUrl || seen.has(id)) continue
+          if (!allowedLicenses.has(licenseKey)) continue
+          if (!imageUrl.startsWith('https://') || !thumbnailUrl.startsWith('https://')) continue
+          seen.add(id)
+          images.push({
+            id,
+            title: typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : 'Untitled image',
+            thumbnailUrl,
+            imageUrl,
+            license: licenseKey.toUpperCase(),
+            licenseVersion: typeof entry.license_version === 'string' ? entry.license_version : '',
+            creator: typeof entry.creator === 'string' && entry.creator.trim() ? entry.creator.trim() : 'Unknown creator',
+            landingUrl: typeof entry.foreign_landing_url === 'string' ? entry.foreign_landing_url : '',
+            source: typeof entry.source === 'string' ? entry.source : 'Openverse',
+          })
+        }
+        return ok(images)
+      } catch {
+        return fail('Image search needs an internet connection. Check the connection and try again.')
+      }
+    },
+    async fetchImage(_token: string, imageUrl: string) {
+      if (!imageUrl.trim().startsWith('https://')) return fail('Only secure https image addresses are allowed.')
+      try {
+        const parsed = new URL(imageUrl)
+        const host = parsed.hostname.toLowerCase()
+        if (
+          !host.includes('.') ||
+          host === 'localhost' ||
+          host.endsWith('.localhost') ||
+          host.endsWith('.local') ||
+          /^[0-9.]+$/.test(host) ||
+          host.includes(':')
+        ) {
+          return fail('The image address must point to a public website.')
+        }
+        const response = await fetch(parsed.toString(), { signal: AbortSignal.timeout(15_000) })
+        if (!response.ok) return fail('The image could not be downloaded from its source.')
+        const blob = await response.blob()
+        if (!blob.type.startsWith('image/')) return fail('The selected link is not a supported image.')
+        if (blob.size === 0) return fail('The downloaded image file is empty.')
+        if (blob.size > 2 * 1024 * 1024) return fail('Image must be under 2MB.')
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+          reader.onerror = () => reject(new Error('Unable to read the image.'))
+          reader.readAsDataURL(blob)
+        })
+        if (!dataUrl) return fail('Unable to download the image.')
+        const result: MenuImageFetchResult = { dataUrl, mime: blob.type, bytes: blob.size }
+        return ok(result)
+      } catch {
+        return fail('Unable to download the image. Check your internet connection and try again.')
+      }
     },
   },
 

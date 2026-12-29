@@ -92,6 +92,12 @@ interface OrderLineRow {
   modifier: string | null
   image_ref: string | null
   sort_order: number
+  kitchen_status: string
+  sent_at: string | null
+  ready_at: string | null
+  served_at: string | null
+  cancel_reason: string | null
+  station: string
 }
 
 interface OrderRow {
@@ -112,9 +118,11 @@ interface OrderRow {
   tax_amount_cents: number
   note: string | null
   is_split: number
+  is_kitchen_ticket?: number
   merged_into_order_id: number | null
   created_at: string
   bill_printed_at: string | null
+  bill_requested_at?: string | null
   completed_at: string | null
 }
 
@@ -405,6 +413,12 @@ function toOrderLine(row: OrderLineRow): OrderLineRecord {
     modifier: row.modifier,
     imageRef: row.image_ref,
     sortOrder: row.sort_order,
+    kitchenStatus: (row.kitchen_status ?? 'new') as OrderLineRecord['kitchenStatus'],
+    sentAt: row.sent_at,
+    readyAt: row.ready_at,
+    servedAt: row.served_at,
+    cancelReason: row.cancel_reason,
+    station: row.station ?? 'kitchen',
   }
 }
 
@@ -427,9 +441,11 @@ function toOrder(row: OrderRow, lines: OrderLineRecord[]): TableOrderRecord {
     taxAmount: toRupees(row.tax_amount_cents),
     note: row.note,
     isSplit: row.is_split === 1,
+    isKitchenTicket: row.is_kitchen_ticket === 1,
     mergedIntoOrderId: row.merged_into_order_id,
     createdAt: row.created_at,
     billPrintedAt: row.bill_printed_at,
+    billRequestedAt: row.bill_requested_at ?? null,
     completedAt: row.completed_at,
     lines,
   }
@@ -577,8 +593,12 @@ function readOrders(where: string, params: unknown[]): TableOrderRecord[] {
   return rows.map((row) => toOrder(row, linesByOrder.get(row.id) ?? []))
 }
 
-export function readOrder(orderId: number): TableOrderRecord | undefined {
-  return readOrders('o.id = ?', [orderId])[0]
+export function readOrder(orderId: number, branchIds: number[] | null = null): TableOrderRecord | undefined {
+  if (branchIds === null) return readOrders('o.id = ?', [orderId])[0]
+  return readOrders('o.id = ? AND o.branch_id IN (SELECT value FROM json_each(?))', [
+    orderId,
+    JSON.stringify(branchIds),
+  ])[0]
 }
 
 export function readReservation(reservationId: number): ReservationRecord | undefined {
@@ -595,7 +615,22 @@ export function readSplits(ids: number[]): BillSplitRecord[] {
     .map(toSplit)
 }
 
-export function readSnapshot(): TablesSnapshot {
+export type TableCounts = Pick<TablesSnapshot['summary'], 'total' | 'available' | 'occupied' | 'reserved' | 'cleaning'>
+
+/** The dashboard's five numbers, without building a snapshot. */
+export function readTableCounts(): TableCounts {
+  return sqliteAdapter.queryOne<TableCounts>(
+    `SELECT COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE t.status = 'available') AS available,
+            COUNT(*) FILTER (WHERE t.status = 'occupied') AS occupied,
+            COUNT(*) FILTER (WHERE t.status = 'reserved') AS reserved,
+            COUNT(*) FILTER (WHERE t.status = 'cleaning') AS cleaning
+       FROM dining_tables t JOIN zones z ON z.id = t.zone_id
+      WHERE t.is_active = 1`,
+  )!
+}
+
+export function readSnapshot(branchIds: number[] | null = null): TablesSnapshot {
   const zones = sqliteAdapter.query<ZoneRow>('SELECT * FROM zones ORDER BY sort_order, id').map(toZone)
   const tables = sqliteAdapter
     .query<TableRow>(
@@ -614,9 +649,21 @@ export function readSnapshot(): TablesSnapshot {
         GROUP BY c.id ORDER BY c.name`,
     )
     .map(toCustomer)
+  // Every open reservation, plus the latest few closed ones for each customer.
   const reservations = sqliteAdapter
     .query<ReservationRow>(
-      `${RESERVATION_SELECT} ORDER BY r.reservation_at DESC, r.id DESC`,
+      `${RESERVATION_SELECT}
+        WHERE r.id IN (
+          SELECT id FROM reservations WHERE status IN ('upcoming', 'seated')
+          UNION
+          SELECT x.id FROM customers cu
+            JOIN reservations x ON x.id IN (
+              SELECT id FROM reservations y
+               WHERE y.customer_id = cu.id
+               ORDER BY y.reservation_at DESC, y.id DESC
+               LIMIT ?))
+        ORDER BY r.reservation_at DESC, r.id DESC`,
+      [RECENT_ORDERS],
     )
     .map(toReservation)
   // Every open order, plus the latest few finished ones for each table and each
@@ -624,7 +671,13 @@ export function readSnapshot(): TablesSnapshot {
   const chosen = sqliteAdapter
     .query<{ id: number }>(SNAPSHOT_ORDER_IDS_SQL, [RECENT_ORDERS, RECENT_ORDERS])
     .map((row) => row.id)
-  const orders = readOrders('o.id IN (SELECT value FROM json_each(?))', [JSON.stringify(chosen)])
+  const orders =
+    branchIds === null
+      ? readOrders('o.id IN (SELECT value FROM json_each(?))', [JSON.stringify(chosen)])
+      : readOrders(
+          'o.id IN (SELECT value FROM json_each(?)) AND o.branch_id IN (SELECT value FROM json_each(?))',
+          [JSON.stringify(chosen), JSON.stringify(branchIds)],
+        )
   const activities = sqliteAdapter
     .query<ActivityRow>(SNAPSHOT_ACTIVITY_SQL, [RECENT_ACTIVITIES])
     .map(toActivity)

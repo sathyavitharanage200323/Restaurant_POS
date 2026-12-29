@@ -3,6 +3,7 @@ import { sqliteAdapter } from './database-adapter'
 import { AppError } from './error-handling'
 import { isFeatureEnabled } from './feature-service'
 import { toCents, toRupees } from './money'
+import { getAccessibleBranchIds } from './rbac-service'
 import {
   assertGeometry,
   assertTableNumberAvailable,
@@ -176,8 +177,8 @@ function parseUpdateInput(value: unknown): UpdateTableInput {
 }
 
 export function getTablesSnapshot(token: unknown): TablesSnapshot {
-  requireTablesActor(token, 'tables.view')
-  return readSnapshot()
+  const actor = requireTablesActor(token, 'tables.view')
+  return readSnapshot(getAccessibleBranchIds(actor))
 }
 
 /**
@@ -669,6 +670,46 @@ export function assignZoneWaiter(
       after: { userId: staff?.id ?? null, userName: staff?.full_name ?? null, tablesUpdated },
     })
     return { zoneId, userId: staff?.id ?? null, tablesUpdated }
+  })
+}
+
+export function seatGuests(
+  token: unknown,
+  tableIdValue: unknown,
+  guestsValue: unknown,
+): DiningTableRecord {
+  const actor = requireTablesActor(token, 'tables.operate')
+  const tableId = integer(tableIdValue, 'Table id')
+  const guests = integer(guestsValue, 'Guests')
+  return sqliteAdapter.transaction(() => {
+    const table = getTableRow(tableId)
+    if (!table) throw new AppError('NOT_FOUND', 'Table was not found.')
+    assertTableOperationAccess(actor, tableId)
+    if (table.status !== 'available' && table.status !== 'reserved') {
+      throw new AppError('VALIDATION_ERROR', 'Only an empty or reserved table can be seated.')
+    }
+    if (guests < 1 || guests > table.seats) {
+      throw new AppError('VALIDATION_ERROR', `Guests must be between 1 and ${table.seats}.`)
+    }
+    // Seating guests does not open an order: the order starts with the first item.
+    sqliteAdapter.execute(
+      `UPDATE dining_tables
+          SET status = 'occupied', guests = ?,
+              occupancy_started_at = COALESCE(occupancy_started_at, datetime('now')),
+              updated_at = datetime('now')
+        WHERE id = ?`,
+      [guests, tableId],
+    )
+    recordTableActivity(
+      tableId,
+      'guests_seated',
+      table.status,
+      'occupied',
+      { guests },
+      actor,
+      getActiveOrderRow(tableId)?.id ?? null,
+    )
+    return toTable(getTableRow(tableId)!)
   })
 }
 

@@ -24,6 +24,7 @@
     "dev": "vite --bypass-lock",
     "electron:compile": "tsc -p tsconfig.electron.json && node scripts/build/prepare-electron.cjs",
     "electron:dev": "npm run electron:compile && concurrently -k \"npm:dev\" \"wait-on http://localhost:5173 && electron dist-electron/main/index.js\"",
+    "dev:demo": "npm run electron:compile && concurrently -k \"npm:dev\" \"wait-on http://localhost:5173 && electron dist-electron/main/index.js --demo\"",
     "build": "tsc -b && vite build",
     "electron:build": "npm run build && npm run electron:compile",
     "electron:package": "npm run electron:build && electron-builder --win portable --x64",
@@ -35,6 +36,10 @@
     "test:staff": "npm run electron:compile && node scripts/test/run-staff-test.cjs",
     "test:sync": "npm run electron:compile && node scripts/test/run-sync-test.cjs",
     "test:settings": "npm run electron:compile && node scripts/test/run-settings-test.cjs",
+    "test:access": "npm run electron:compile && node scripts/test/run-access-test.cjs",
+    "test:products": "npm run electron:compile && node scripts/test/run-product-test.cjs",
+    "test:demo-accounts": "npm run electron:compile && node scripts/test/run-demo-accounts-test.cjs",
+    "demo:accounts": "npm run electron:compile && node scripts/demo/run-demo-accounts.cjs",
     "test:settings:ui": "npm run electron:build && electron scripts/test/settings-ui-qa.cjs",
     "test:time": "node scripts/test/time-format-test.cjs",
     "test:phase3": "npm run electron:compile && node scripts/test/run-phase3-test.cjs",
@@ -45,7 +50,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:tables:lines": "node scripts/test/run-tables-order-lines-test.cjs"
+    "test:tables:lines": "node scripts/test/run-tables-order-lines-test.cjs",
+    "test:rbac": "npm run electron:compile && node scripts/test/run-rbac-test.cjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

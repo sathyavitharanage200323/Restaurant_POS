@@ -1,7 +1,11 @@
-import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../hooks/useAuth'
+import type { AuthState } from '../../hooks/useAuth'
 import { useFeatureFlags } from '../../hooks/useFeatureFlags'
+import { useIdleLock } from '../../hooks/useIdleLock'
+import { accessProfileFor, redirectTarget } from '../auth/access'
+import { LoginPage } from '../auth/LoginPage'
+import { NoAccessScreen } from '../auth/NoAccessScreen'
 import { DashboardPage } from '../dashboard/DashboardPage'
 import { POSPage } from '../pos/POSPage'
 import { AppSidebar } from './components/AppSidebar'
@@ -29,6 +33,9 @@ const TablesPage = lazy(() => import('../tables/TablesPage').then((m) => ({ defa
 const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const DeliveryOrdersPage = lazy(() => import('../delivery/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 const StaffPage = lazy(() => import('../staff/StaffPage').then((m) => ({ default: m.StaffPage })))
+const KitchenPage = lazy(() => import('../kitchen/KitchenPage').then((m) => ({ default: m.KitchenPage })))
+const EmployeesPage = lazy(() => import('../employees/EmployeesPage').then((m) => ({ default: m.EmployeesPage })))
+const RolesPage = lazy(() => import('../roles/RolesPage').then((m) => ({ default: m.RolesPage })))
 
 /** Screens that need a feature flag and a permission. */
 const GATES: Partial<Record<AppView, { feature: string; permission: string; label: string }>> = {
@@ -39,37 +46,17 @@ const GATES: Partial<Record<AppView, { feature: string; permission: string; labe
   customers: { feature: 'customers', permission: 'customers.view', label: 'Customers' },
   inventory: { feature: 'inventory', permission: 'inventory.view', label: 'Inventory / Stock' },
   staff: { feature: 'staff', permission: 'staff.view', label: 'Staff' },
+  kitchen: { feature: 'kitchen_kot', permission: 'kitchen.view', label: 'Kitchen Display' },
   reports: { feature: 'reports_analytics', permission: 'reports.view', label: 'Reports & Analytics' },
   settings: { feature: 'settings', permission: 'settings.view', label: 'Settings' },
+  employees: { feature: 'rbac', permission: 'users.view', label: 'Employees' },
+  roles: { feature: 'rbac', permission: 'roles.view', label: 'Roles & Permissions' },
 }
 
-/** Preview permissions used only when there is no authenticated session. */
-const DEMO_PERMISSIONS = [
-  'dashboard.view',
-  'pos.access',
-  'orders.view',
-  'tables.view',
-  'kitchen.view',
-  'menu.view',
-  'inventory.view',
-  'staff.view',
-  'suppliers.view',
-  'customers.view',
-  'cash.view',
-  'reports.view',
-  'users.view',
-  'users.manage',
-  'roles.manage',
-  'settings.view',
-  'settings.manage',
-  'features.manage',
-  'backup.create',
-  'backup.restore',
-  'audit.view',
-]
+const EMPTY_PERMISSIONS: string[] = []
 
-export function AppShell() {
-  const { token, identity, error: authError, login, setupOwner, logout } = useAuth()
+export function AppShell({ auth }: { auth: AuthState }) {
+  const { token, identity, error: authError, login, loginPin, changePin, listPinUsers, unlockUser, setupOwner, logout } = auth
   const { isEnabled } = useFeatureFlags(token)
   const { settings, applySettings } = useAppSettings(token)
   const devices = useDeviceStatus(settings)
@@ -81,16 +68,33 @@ export function AppShell() {
   const [sidebarExpanded, setSidebarExpanded] = useState(false)
   const [mobileNav, setMobileNav] = useState(() => ({ key: locationKey, open: false }))
   const [signInOpen, setSignInOpen] = useState(false)
+  const [locked, setLocked] = useState(false)
+  const beforeSignOut = useRef<(() => void) | null>(null)
 
-  const demoMode = token === null || identity === null
-  const effectiveIsEnabled = useCallback(
-    (key: string) => (demoMode ? true : isEnabled(key)),
-    [demoMode, isEnabled],
+  const permissions = identity?.permissions ?? EMPTY_PERMISSIONS
+  const profile = accessProfileFor(identity?.roles ?? [], permissions)
+  const idleLockMinutes =
+    typeof settings['security.idleLockMinutes'] === 'number'
+      ? settings['security.idleLockMinutes']
+      : 5
+  const registerBeforeSignOut = useCallback((handler: (() => void) | null) => {
+    beforeSignOut.current = handler
+  }, [])
+  const lockTerminal = useCallback(() => {
+    // Never lose an unfinished order: the POS holds it before the screen locks.
+    beforeSignOut.current?.()
+    setLocked(true)
+  }, [])
+  // The kitchen display never locks: it is a shared device showing the board.
+  useIdleLock(
+    !locked && !signInOpen && location.pathname !== '/kitchen',
+    idleLockMinutes,
+    lockTerminal,
   )
-  const permissions = demoMode ? DEMO_PERMISSIONS : identity.permissions
+  const effectiveIsEnabled = isEnabled
   const groups = useMemo(
-    () => getVisibleNavigation(effectiveIsEnabled, permissions),
-    [effectiveIsEnabled, permissions],
+    () => getVisibleNavigation(effectiveIsEnabled, permissions, profile?.views),
+    [effectiveIsEnabled, permissions, profile],
   )
 
   const mobileNavOpen = mobileNav.key === locationKey && mobileNav.open
@@ -127,6 +131,54 @@ export function AppShell() {
     [routerNavigate],
   )
 
+  // Direct URLs are blocked too: a role only opens its own screens. The
+  // redirect is one-shot and never targets the current path (which would loop).
+  const landingPath = profile ? pathForView(profile.landing) : ''
+  const redirectTo = redirectTarget(profile, route.view, location.pathname, landingPath)
+  useEffect(() => {
+    if (locked || redirectTo === null) return
+    routerNavigate(redirectTo, { replace: true })
+  }, [locked, redirectTo, routerNavigate])
+
+  const switchUser = async () => {
+    // Hold any unfinished order before the session is cleared.
+    beforeSignOut.current?.()
+    // Reset the URL so the next user doesn't inherit this page.
+    routerNavigate('/', { replace: true })
+    await logout()
+    setLocked(false)
+  }
+
+  // Idle lock: the same full-screen sign-in, and it cannot be dismissed.
+  if (locked) {
+    return (
+      <LoginPage
+        locked
+        onLogin={login}
+        onLoginPin={loginPin}
+        onChangePin={changePin}
+        onListPinUsers={listPinUsers}
+        onUnlockUser={unlockUser}
+        onSetup={setupOwner}
+        onSignedIn={() => setLocked(false)}
+      />
+    )
+  }
+
+  // Users whose roles don't map to a profile get a clear message, never a
+  // blank page or full access.
+  if (!profile) {
+    return <NoAccessScreen onSwitchUser={() => void switchUser()} />
+  }
+
+  // Direct URLs are blocked too: a role only opens its own screens.
+  if (redirectTo !== null) {
+    // If the landing route itself is blocked, explain it instead of looping.
+    return location.pathname === landingPath ? (
+      <NoAccessScreen onSwitchUser={() => void switchUser()} />
+    ) : null
+  }
+
   const isAllowed = (view: AppView) => {
     const gate = GATES[view]
     return !gate || (effectiveIsEnabled(gate.feature) && permissions.includes(gate.permission))
@@ -143,11 +195,35 @@ export function AppShell() {
     />
   )
 
+  const signInDialog =
+    signInOpen || locked ? (
+      <SignInDialog
+        error={authError}
+        locked={locked}
+        initialMethod={locked ? 'pin' : 'password'}
+        onLogin={login}
+        onLoginPin={loginPin}
+        onChangePin={changePin}
+        onListPinUsers={listPinUsers}
+        onSetup={setupOwner}
+        pinLoginUserId={
+          typeof settings['security.pinLoginUserId'] === 'number'
+            ? settings['security.pinLoginUserId']
+            : 0
+        }
+        onClose={() => {
+          setSignInOpen(false)
+          setLocked(false)
+        }}
+      />
+    ) : null
+
   const gated = (view: AppView, page: ReactNode) => (isAllowed(view) ? page : comingSoonPage)
 
   const dashboardPage = gated(
     'dashboard',
     <DashboardPage
+      token={token}
       identity={identity}
       settings={settings}
       isEnabled={effectiveIsEnabled}
@@ -155,8 +231,24 @@ export function AppShell() {
       onNavigate={navigate}
     />,
   )
-  const posPage = <POSPage token={token} settings={settings} devices={devices} />
-  const ordersPage = gated('orders', <OrdersPage focusOrderId={route.orderId ?? null} onNavigate={navigate} />)
+  const posPage = (
+    <POSPage
+      token={token}
+      settings={settings}
+      devices={devices}
+      cashierName={identity?.fullName ?? ''}
+      registerBeforeSignOut={registerBeforeSignOut}
+    />
+  )
+  const ordersPage = gated(
+    'orders',
+    <OrdersPage
+      token={token}
+      settings={settings}
+      focusOrderId={route.orderId ?? null}
+      onNavigate={navigate}
+    />,
+  )
   const tablesPage = gated(
     'tables',
     <TablesPage
@@ -175,10 +267,27 @@ export function AppShell() {
   const inventoryPage = gated('inventory', <InventoryPage token={token} identity={identity} />)
   const staffPage = gated('staff', <StaffPage token={token} identity={identity} />)
   const reportsPage = gated('reports', <ReportsPage token={token} identity={identity} />)
+  const kitchenPage = gated(
+    'kitchen',
+    <KitchenPage
+      token={token}
+      warnMinutes={
+        typeof settings['kitchen.warnMinutes'] === 'number' ? settings['kitchen.warnMinutes'] : 5
+      }
+      lateMinutes={
+        typeof settings['kitchen.lateMinutes'] === 'number' ? settings['kitchen.lateMinutes'] : 15
+      }
+    />,
+  )
   const settingsPage = gated(
     'settings',
     <SettingsPage token={token} identity={identity} onSaved={applySettings} onRequestSignIn={() => setSignInOpen(true)} />,
   )
+  const employeesPage = gated(
+    'employees',
+    <EmployeesPage token={token} permissions={permissions} />,
+  )
+  const rolesPage = gated('roles', <RolesPage token={token} permissions={permissions} />)
   const deliveryOrdersPage =
     effectiveIsEnabled('delivery_platforms') && permissions.includes('delivery_platforms.view')
       ? <DeliveryOrdersPage />
@@ -224,13 +333,17 @@ export function AppShell() {
           onConfigureServer={() => routerNavigate('/settings')}
           syncBusy={sync.busy}
           multiBranchEnabled={effectiveIsEnabled('multi_branch')}
-          onLogout={() => void logout()}
+          onLogout={() => {
+            routerNavigate('/', { replace: true })
+            void logout()
+          }}
           onSignIn={() => setSignInOpen(true)}
+          onSwitchUser={() => void switchUser()}
         />
 
         <main
           key={locationKey}
-          className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}${resolvedView === 'products' ? ' is-products' : ''}${resolvedView === 'customers' ? ' is-customers' : ''}${resolvedView === 'inventory' ? ' is-inventory' : ''}${resolvedView === 'reports' ? ' is-reports' : ''}${resolvedView === 'settings' ? ' is-settings' : ''}`}
+          className={`shell-content${resolvedView === 'pos' ? ' is-pos' : ''}${resolvedView === 'tables' ? ' is-tables' : ''}${resolvedView === 'kitchen' ? ' is-kitchen' : ''}${resolvedView === 'products' ? ' is-products' : ''}${resolvedView === 'customers' ? ' is-customers' : ''}${resolvedView === 'inventory' ? ' is-inventory' : ''}${resolvedView === 'reports' ? ' is-reports' : ''}${resolvedView === 'settings' ? ' is-settings' : ''}`}
         >
           <div className="shell-page-transition">
             <Suspense fallback={null}>
@@ -244,9 +357,12 @@ export function AppShell() {
                 <Route path="/customers" element={customersPage} />
                 <Route path="/inventory" element={inventoryPage} />
                 <Route path="/staff" element={staffPage} />
+                <Route path="/kitchen" element={kitchenPage} />
                 <Route path="/reports" element={reportsPage} />
                 <Route path="/delivery-orders" element={deliveryOrdersPage} />
                 <Route path="/settings" element={settingsPage} />
+                <Route path="/employees" element={employeesPage} />
+                <Route path="/roles" element={rolesPage} />
                 <Route path="/tables" element={tablesPage} />
                 <Route path="/tables/reservations" element={tablesPage} />
                 <Route path="*" element={<Navigate to="/" replace />} />
@@ -256,14 +372,7 @@ export function AppShell() {
         </main>
       </div>
 
-      {signInOpen ? (
-        <SignInDialog
-          error={authError}
-          onLogin={login}
-          onSetup={setupOwner}
-          onClose={() => setSignInOpen(false)}
-        />
-      ) : null}
+      {signInDialog}
     </div>
   )
 }

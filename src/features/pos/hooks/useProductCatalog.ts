@@ -20,7 +20,19 @@ export interface NewMenuItemInput {
   badge?: string
   tags?: string[]
   modifiers?: string[]
+  station?: string
+  taxGroup?: string
+  recipe?: Array<{ inventoryItemId: number; quantity: number }>
+  sizes?: Array<{ name: string; priceDelta: number }>
+  optionGroups?: Array<{
+    name: string
+    minSelect: number
+    maxSelect: number
+    choices: Array<{ name: string; priceDelta: number }>
+  }>
   isAvailable?: boolean
+  /** Let the main process generate a unique category-based item code. */
+  autoCode?: boolean
 }
 
 function toCategoryKey(value: string): CategoryKey {
@@ -40,6 +52,23 @@ function toCatalogProduct(product: MenuProduct): Product {
     categories: [category],
     tags: product.tags,
     modifiers: product.modifiers,
+    sizes: product.variants.map((variant) => ({
+      id: variant.id,
+      name: variant.name,
+      priceDelta: variant.priceDelta,
+    })),
+    optionGroups: product.optionGroups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      minSelect: group.minSelect,
+      maxSelect: group.maxSelect,
+      choices: group.choices.map((choice) => ({
+        id: choice.id,
+        name: choice.name,
+        priceDelta: choice.priceDelta,
+      })),
+    })),
+    isSoldOut: product.isSoldOut,
   }
 }
 
@@ -98,16 +127,20 @@ export function useProductCatalog(token: string | null = null) {
     } catch {
       // Older preload without the event subscription.
     }
+    // Another window may have changed availability. No polling: the menu carries images.
+    const onFocus = () => void refresh()
+    window.addEventListener('focus', onFocus)
     return () => {
       active = false
       off?.()
+      window.removeEventListener('focus', onFocus)
     }
   }, [token, refresh])
 
   const products = useMemo(
     () =>
       menuProducts
-        .filter((product) => !product.isArchived && product.isAvailable && !product.isSoldOut)
+        .filter((product) => !product.isArchived && product.isAvailable)
         .map(toCatalogProduct),
     [menuProducts],
   )
@@ -131,7 +164,8 @@ export function useProductCatalog(token: string | null = null) {
       const created = unwrap(
         await getElectronApi().menu.createProduct(token, {
           name,
-          code: input.code.trim() || `C-${Date.now().toString().slice(-4)}`,
+          code: input.code.trim(),
+          autoCode: input.autoCode === true,
           description: input.description.trim(),
           price,
           costPrice: input.costPrice ?? 0,
@@ -140,6 +174,11 @@ export function useProductCatalog(token: string | null = null) {
           badge: input.badge?.trim() || null,
           tags: input.tags ?? [],
           modifiers: input.modifiers ?? [],
+          station: input.station ?? 'kitchen',
+          taxGroup: input.taxGroup ?? 'standard',
+          recipe: input.recipe ?? [],
+          variants: input.sizes ?? [],
+          optionGroups: input.optionGroups ?? [],
           isAvailable: input.isAvailable ?? true,
         }),
       )

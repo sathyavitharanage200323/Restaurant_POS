@@ -1,6 +1,7 @@
 import {
   useMemo,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
@@ -23,6 +24,7 @@ import {
   STATUS_LABELS,
 } from '../utils'
 import { useMinuteTick } from '../hooks/useMinuteTick'
+import { FLOOR_STATUS_META, deriveFloorStatus, minutesSince } from '../tableStatus'
 import { ServiceStatusPill } from './StatusPill'
 
 export interface PositionDraft {
@@ -109,6 +111,8 @@ export function FloorPlan({
 }: FloorPlanProps) {
   const canvasRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
+  // The dragged table is local state, so pointer moves re-render only the floor plan.
+  const [dragged, setDragged] = useState<(PositionDraft & { id: number }) | null>(null)
 
   useMinuteTick()
   const activeOrders = useMemo(() => {
@@ -178,13 +182,15 @@ export function FloorPlan({
     const deltaX = (event.clientX - drag.startX) / zoom
     const deltaY = (event.clientY - drag.startY) / zoom
     if (drag.mode === 'move') {
-      onPositionChange(drag.id, {
+      setDragged({
+        id: drag.id,
         ...drag.original,
         x: Math.round(clamp(drag.original.x + deltaX, 0, CANVAS_WIDTH - drag.original.width)),
         y: Math.round(clamp(drag.original.y + deltaY, 0, CANVAS_HEIGHT - drag.original.height)),
       })
     } else {
-      onPositionChange(drag.id, {
+      setDragged({
+        id: drag.id,
         ...drag.original,
         width: Math.round(clamp(drag.original.width + deltaX, 56, 260)),
         height: Math.round(clamp(drag.original.height + deltaY, 56, 260)),
@@ -193,6 +199,11 @@ export function FloorPlan({
   }
 
   function endDrag() {
+    if (dragged) {
+      const { id, ...position } = dragged
+      onPositionChange(id, position)
+      setDragged(null)
+    }
     dragRef.current = null
   }
 
@@ -431,22 +442,30 @@ export function FloorPlan({
             >
               <div className="tables-canvas-grid" aria-hidden="true" />
               {visibleTables.map((table) => {
-                const position = positions[table.id] ?? {
+                const position = (dragged?.id === table.id ? dragged : positions[table.id]) ?? {
                   x: table.x,
                   y: table.y,
                   width: table.width,
                   height: table.height,
                 }
                 const order = activeOrders.get(table.id)
+                const floorStatus = deriveFloorStatus({
+                  tableStatus: table.status,
+                  guests: table.guests,
+                  occupancyStartedAt: table.occupancyStartedAt,
+                  order: order ?? null,
+                })
+                const statusMeta = FLOOR_STATUS_META[floorStatus.key]
+                const statusMinutes = minutesSince(floorStatus.since)
                 return (
                   <div
                     key={table.id}
                     role="button"
                     tabIndex={0}
-                    aria-label={`Table ${table.number}, ${STATUS_LABELS[table.status]}, ${table.seats} seats`}
+                    aria-label={`Table ${table.number}, ${statusMeta.label}, ${table.seats} seats`}
                     aria-pressed={selectedId === table.id}
-                    title={`${table.number} · ${STATUS_LABELS[table.status]}${table.waiterName ? ` · ${table.waiterName}` : ''}`}
-                    className={`tables-table-node is-${table.status} is-${table.shape}${selectedId === table.id ? ' is-selected' : ''}${editMode ? ' is-editable' : ''}`}
+                    title={`${table.number} · ${statusMeta.label}${table.waiterName ? ` · ${table.waiterName}` : ''}`}
+                    className={`tables-table-node is-${table.status} is-${table.shape} is-tone-${statusMeta.tone}${selectedId === table.id ? ' is-selected' : ''}${editMode ? ' is-editable' : ''}`}
                     style={{
                       left: position.x,
                       top: position.y,
@@ -471,7 +490,14 @@ export function FloorPlan({
                     </span>
                     <span className="tables-table-top">
                       <strong>{table.number}</strong>
-                      <small>{table.seats} seats</small>
+                      <small className="tables-status-text">{statusMeta.label}</small>
+                      {table.guests > 0 || statusMinutes !== null ? (
+                        <small className="tables-status-meta">
+                          {table.guests > 0 ? `${table.guests}g` : ''}
+                          {table.guests > 0 && statusMinutes !== null ? ' · ' : ''}
+                          {statusMinutes !== null ? `${statusMinutes}m` : ''}
+                        </small>
+                      ) : null}
                       {order ? (
                         <span className="tables-order-flag" title={`Active order ${order.orderNo}`}>
                           <AppIcon name="activity" size={10} />

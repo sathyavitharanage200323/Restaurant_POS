@@ -17,17 +17,132 @@ export interface AuthIdentity {
   fullName: string
   roles: string[]
   permissions: string[]
+  branchIds?: number[]
 }
 
 export interface PublicUser {
   id: number
   username: string
   fullName: string
+  email?: string | null
   roles: string[]
   isActive: boolean
   origin?: 'branch' | 'head_office'
   renameRequired?: boolean
   pendingUsername?: string | null
+  branchId?: number | null
+  branchName?: string | null
+  phone?: string
+  employeeId?: string | null
+  employmentStatus?: string
+  createdAt?: string
+}
+
+export interface BranchView {
+  id: number
+  uid: string | null
+  name: string
+  code: string
+  address: string
+  phone: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RoleDetail extends RoleInfo {
+  description: string | null
+  isSystem: boolean
+  isActive: boolean
+  permissionKeys: string[]
+  userCount: number
+}
+
+export interface PermissionCatalogGroup {
+  key: string
+  label: string
+  permissions: Array<{ key: string; description: string }>
+}
+
+export interface RoleInputPayload {
+  key?: string
+  name: string
+  description?: string
+  permissionKeys?: string[]
+  isActive?: boolean
+}
+
+export interface EmployeeInputPayload {
+  username?: string
+  fullName: string
+  email?: string
+  phone?: string
+  employeeId?: string
+  employmentStatus?: string
+  branchId?: number
+  password?: string
+  roleKeys?: string[]
+}
+
+export interface PinUser {
+  id: number
+  fullName: string
+  roles: string[]
+  hasPin: boolean
+}
+
+export interface DeviceRecord {
+  id: number
+  name: string
+  status: 'pending' | 'active' | 'revoked'
+  pairedAt: string | null
+  lastSeenAt: string | null
+  createdAt: string
+}
+
+export interface KitchenLineRecord {
+  id: number
+  name: string
+  quantity: number
+  modifier: string | null
+  status: string
+  sentAt: string | null
+  readyAt: string | null
+  cancelReason: string | null
+  station: string
+}
+
+export interface KitchenTicketRecord {
+  orderId: number
+  orderNo: string
+  tableName: string | null
+  customerName: string | null
+  orderType: string
+  note: string | null
+  createdAt: string
+  lines: KitchenLineRecord[]
+}
+
+export interface OperationsSnapshot {
+  generatedAt: string
+  openOrders: number
+  lateTickets: number
+  occupiedTables: number
+  todaySalesCents: number
+  todayOrderCount: number
+  lowStock: Array<{
+    id: number
+    name: string
+    unit: string
+    stockQty: number
+    reorderLevel: number
+  }>
+  sync: {
+    enabled: boolean
+    connected: boolean
+    pendingCount: number
+    lastError: string | null
+  }
 }
 
 export interface MenuCategory {
@@ -63,6 +178,17 @@ export interface MenuProduct {
   badge: string | null
   tags: string[]
   modifiers: string[]
+  station: string
+  taxGroup: string
+  recipe: Array<{ inventoryItemId: number; name: string; unit: string; quantity: number }>
+  variants: Array<{ id: number; name: string; priceDelta: number; sortOrder: number }>
+  optionGroups: Array<{
+    id: number
+    name: string
+    minSelect: number
+    maxSelect: number
+    choices: Array<{ id: number; name: string; priceDelta: number }>
+  }>
   isAvailable: boolean
   isSoldOut: boolean
   stockTracked: boolean
@@ -72,6 +198,24 @@ export interface MenuProduct {
   sortOrder: number
   createdAt: string
   updatedAt: string
+}
+
+export interface MenuImageSearchResult {
+  id: string
+  title: string
+  thumbnailUrl: string
+  imageUrl: string
+  license: string
+  licenseVersion: string
+  creator: string
+  landingUrl: string
+  source: string
+}
+
+export interface MenuImageFetchResult {
+  dataUrl: string
+  mime: string
+  bytes: number
 }
 
 export interface PolicyView {
@@ -87,11 +231,15 @@ export interface PolicyView {
 export interface AuditEntry {
   id: number
   userId: number | null
+  actorName?: string | null
+  branchId?: number | null
+  branchName?: string | null
   action: string
   module: string
   recordRef: string | null
   before: unknown
   after: unknown
+  context?: unknown
   createdAt: string
 }
 
@@ -153,6 +301,19 @@ export interface PosSaleRecord {
     modifiers: string[]
     lineTotal: number
   }>
+}
+
+export interface RefundRecord {
+  id: number
+  saleId: number | null
+  orderId: number | null
+  receiptNo: string | null
+  amount: number
+  paymentMethod: string
+  reason: string
+  createdBy: number | null
+  createdByName: string | null
+  createdAt: string
 }
 
 export interface InventoryItemRecord {
@@ -275,22 +436,84 @@ export interface ElectronApi {
     listUsers(token: string): Promise<IpcResult<PublicUser[]>>
     createUser(
       token: string,
-      input: { username: string; fullName: string; password: string; roleKeys: string[] },
+      input: { username: string; fullName: string; email?: string; phone?: string; employeeId?: string; employmentStatus?: string; branchId?: number; password: string; roleKeys: string[] },
     ): Promise<IpcResult<PublicUser>>
+    updateUser(
+      token: string,
+      userId: number,
+      input: { fullName?: string; email?: string; phone?: string; employeeId?: string; employmentStatus?: string; branchId?: number; roleKeys?: string[] },
+    ): Promise<IpcResult<PublicUser>>
+    resetPassword(token: string, userId: number, newPassword: string): Promise<IpcResult<{ reset: boolean; userId: number }>>
     setUserActive(
       token: string,
       userId: number,
       isActive: boolean,
     ): Promise<IpcResult<PublicUser>>
+    listPinUsers(): Promise<IpcResult<PinUser[]>>
+    loginPin(
+      userId: number,
+      pin: string,
+    ): Promise<IpcResult<{ token: string; identity: AuthIdentity; mustChangePin: boolean }>>
+    setPin(
+      token: string,
+      userId: number,
+      pin: string,
+    ): Promise<IpcResult<{ userId: number; mustChangePin: boolean }>>
+    changePin(
+      token: string,
+      currentPin: string,
+      newPin: string,
+    ): Promise<IpcResult<{ changed: boolean }>>
+    unlockUser(
+      targetUserId: number,
+      managerUserId: number,
+      managerPin: string,
+    ): Promise<IpcResult<{ unlocked: boolean; userId: number }>>
+  }
+  devices: {
+    createPairingCode(
+      token: string,
+      name: string,
+    ): Promise<IpcResult<{ deviceId: number; code: string; expiresAt: string }>>
+    pair(code: string): Promise<IpcResult<DeviceRecord>>
+    list(token: string): Promise<IpcResult<DeviceRecord[]>>
+    revoke(token: string, id: number): Promise<IpcResult<DeviceRecord>>
+  }
+  kitchen: {
+    board(token: string): Promise<IpcResult<KitchenTicketRecord[]>>
+    advance(
+      token: string,
+      orderId: number,
+      action: 'start' | 'ready' | 'served' | 'undo',
+    ): Promise<IpcResult<KitchenTicketRecord>>
+  }
+  operations: {
+    snapshot(token: string): Promise<IpcResult<OperationsSnapshot>>
   }
   rbac: {
     listRoles(token: string): Promise<IpcResult<RoleInfo[]>>
+    listRolesDetailed(token: string): Promise<IpcResult<RoleDetail[]>>
+    getRole(token: string, roleId: number): Promise<IpcResult<RoleDetail>>
+    createRole(token: string, input: RoleInputPayload): Promise<IpcResult<RoleDetail>>
+    updateRole(token: string, roleId: number, patch: Partial<RoleInputPayload>): Promise<IpcResult<RoleDetail>>
+    deleteRole(token: string, roleId: number): Promise<IpcResult<{ deleted: boolean; id: number }>>
+    duplicateRole(token: string, roleId: number, name?: string): Promise<IpcResult<RoleDetail>>
+    setRoleActive(token: string, roleId: number, isActive: boolean): Promise<IpcResult<RoleDetail>>
+    listUsersForRole(token: string, roleId: number): Promise<IpcResult<Array<{ id: number; username: string; fullName: string; isActive: boolean; branchId: number | null }>>>
+    permissionCatalog(token: string): Promise<IpcResult<PermissionCatalogGroup[]>>
+    assignableRoles(token: string): Promise<IpcResult<RoleInfo[]>>
     listPermissions(token: string): Promise<IpcResult<PermissionInfo[]>>
     assignRole(
       token: string,
       userId: number,
       roleKey: string,
     ): Promise<IpcResult<{ assigned: boolean }>>
+  }
+  branches: {
+    list(token: string): Promise<IpcResult<BranchView[]>>
+    create(token: string, input: { name: string; code: string; address?: string; phone?: string }): Promise<IpcResult<BranchView>>
+    update(token: string, branchId: number, input: { name?: string; code?: string; address?: string; phone?: string }): Promise<IpcResult<BranchView>>
+    setActive(token: string, branchId: number, isActive: boolean): Promise<IpcResult<BranchView>>
   }
   features: {
     list(token: string): Promise<IpcResult<FeatureDefinition[]>>
@@ -316,6 +539,7 @@ export interface ElectronApi {
   tables: {
     list(token: string): Promise<IpcResult<TablesSnapshot>>
     preview(): Promise<IpcResult<TablesSnapshot>>
+    summary(): Promise<IpcResult<Record<'total' | 'available' | 'occupied' | 'reserved' | 'cleaning', number>>>
     create(token: string, input: unknown): Promise<IpcResult<DiningTableRecord>>
     update(token: string, input: unknown): Promise<IpcResult<DiningTableRecord>>
     delete(token: string, tableId: number): Promise<IpcResult<{ deleted: boolean }>>
@@ -335,6 +559,7 @@ export interface ElectronApi {
       userId: number | null,
     ): Promise<IpcResult<{ zoneId: number; userId: number | null; tablesUpdated: number }>>
     setGuests(token: string, tableId: number, guests: number): Promise<IpcResult<DiningTableRecord>>
+    seatGuests(token: string, tableId: number, guests: number): Promise<IpcResult<DiningTableRecord>>
     reservations: {
       create(token: string, input: unknown): Promise<IpcResult<ReservationRecord>>
       update(token: string, input: unknown): Promise<IpcResult<ReservationRecord>>
@@ -346,13 +571,28 @@ export interface ElectronApi {
     }
     orders: {
       open(token: string, input: unknown): Promise<IpcResult<TableOrderRecord>>
-      advance(token: string, orderId: number, status: string): Promise<IpcResult<TableOrderRecord>>
+      advance(token: string, orderId: number, status: string, reason?: string): Promise<IpcResult<TableOrderRecord>>
       reopen(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
       addLine(token: string, orderId: number, line: unknown): Promise<IpcResult<TableOrderRecord>>
       updateLine(token: string, orderId: number, lineId: number, patch: unknown): Promise<IpcResult<TableOrderRecord>>
       removeLine(token: string, orderId: number, lineId: number): Promise<IpcResult<TableOrderRecord>>
+      sendToKitchen(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
+      sendFromPos(token: string, input: unknown): Promise<IpcResult<TableOrderRecord>>
+      setLineStatus(
+        token: string,
+        orderId: number,
+        lineId: number,
+        status: 'preparing' | 'ready' | 'served',
+      ): Promise<IpcResult<TableOrderRecord>>
+      cancelLine(
+        token: string,
+        orderId: number,
+        lineId: number,
+        reason: string,
+      ): Promise<IpcResult<TableOrderRecord>>
       setNote(token: string, orderId: number, note: string | null): Promise<IpcResult<TableOrderRecord>>
       settle(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
+      requestBill(token: string, orderId: number): Promise<IpcResult<TableOrderRecord>>
       sendToKds(token: string, orderId: number): Promise<IpcResult<{ ticketId: number; orderNumber: string }>>
     }
     transfer(token: string, sourceTableId: number, destinationTableId: number): Promise<IpcResult<TableOrderRecord>>
@@ -381,8 +621,8 @@ export interface ElectronApi {
     create(token: string, input: unknown): Promise<IpcResult<StaffRecord>>
     update(token: string, id: number, input: unknown): Promise<IpcResult<StaffRecord>>
     remove(token: string, id: number): Promise<IpcResult<{ deleted: boolean; id: number }>>
-    branches(): Promise<IpcResult<BranchRecord[]>>
-    ensureBranches(): Promise<IpcResult<BranchRecord[]>>
+    branches(token: string): Promise<IpcResult<BranchRecord[]>>
+    ensureBranches(token: string): Promise<IpcResult<BranchRecord[]>>
     positions: {
       list(token: string): Promise<IpcResult<PositionRecord[]>>
       preview(): Promise<IpcResult<PositionRecord[]>>
@@ -400,6 +640,18 @@ export interface ElectronApi {
   }
   pos: {
     createSale(token: string, input: unknown): Promise<IpcResult<PosSaleRecord>>
+    listSales(token: string, limit?: number): Promise<IpcResult<PosSaleRecord[]>>
+    getSale(token: string, id: number): Promise<IpcResult<PosSaleRecord>>
+  }
+  refunds: {
+    create(
+      token: string,
+      input: { saleId?: number; orderId?: number; amount?: number; reason: string },
+    ): Promise<IpcResult<RefundRecord>>
+    list(
+      token: string,
+      filter?: { saleId?: number; orderId?: number },
+    ): Promise<IpcResult<RefundRecord[]>>
   }
   menu: {
     categories(token?: string | null): Promise<IpcResult<MenuCategory[]>>
@@ -412,6 +664,8 @@ export interface ElectronApi {
     archiveProduct(token: string, id: number, archived: boolean): Promise<IpcResult<MenuProduct>>
     setSoldOut(token: string, id: number, isSoldOut: boolean): Promise<IpcResult<MenuProduct>>
     setPriceOverride(token: string, id: number, price: number | null): Promise<IpcResult<MenuProduct>>
+    searchImages(token: string, query: string): Promise<IpcResult<MenuImageSearchResult[]>>
+    fetchImage(token: string, url: string): Promise<IpcResult<MenuImageFetchResult>>
   }
   policies: {
     list(token?: string | null): Promise<IpcResult<PolicyView[]>>

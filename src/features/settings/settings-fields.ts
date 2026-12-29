@@ -146,6 +146,43 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
+    title: 'Security',
+    description: 'Screen lock and session protection.',
+    fields: [
+      {
+        key: 'security.idleLockMinutes',
+        label: 'Lock screen after (minutes)',
+        type: 'number',
+        description: 'The screen locks after this many minutes without activity.',
+        min: 1,
+        max: 120,
+        step: 1,
+      },
+    ],
+  },
+  {
+    title: 'Kitchen Display',
+    description: 'Ticket timer limits shown on the kitchen screen.',
+    fields: [
+      {
+        key: 'kitchen.warnMinutes',
+        label: 'Warning after (minutes)',
+        type: 'number',
+        min: 1,
+        max: 120,
+        step: 1,
+      },
+      {
+        key: 'kitchen.lateMinutes',
+        label: 'Late after (minutes)',
+        type: 'number',
+        min: 1,
+        max: 120,
+        step: 1,
+      },
+    ],
+  },
+  {
     title: 'System',
     description: 'Operational system preferences.',
     fields: [
@@ -215,6 +252,15 @@ export function validateSetting(key: string, value: unknown): string | null {
       return ['none', 'up', 'down', 'nearest'].includes(String(value))
         ? null
         : 'Choose a rounding option.'
+    case 'security.idleLockMinutes':
+      if (typeof value !== 'number' || !Number.isInteger(value)) return 'Enter a whole number.'
+      if (value < 1 || value > 120) return 'Use between 1 and 120 minutes.'
+      return null
+    case 'kitchen.warnMinutes':
+    case 'kitchen.lateMinutes':
+      if (typeof value !== 'number' || !Number.isInteger(value)) return 'Enter a whole number.'
+      if (value < 1 || value > 120) return 'Use between 1 and 120 minutes.'
+      return null
     default:
       return null
   }

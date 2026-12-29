@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 
 import { handleIpc } from '../services/error-handling'
+import { readTableCounts } from '../services/tables-shared'
 import {
   assignReservation,
   cancelReservation,
@@ -14,11 +15,16 @@ import {
 import {
   addOrderLine,
   advanceOrderStatus,
+  cancelOrderLine,
   mergeTables,
   openTableOrder,
   printOrderBill,
   removeOrderLine,
   reopenOrder,
+  requestOrderBill,
+  sendOrderToKitchen,
+  sendPosOrderToKitchen,
+  setOrderLineKitchenStatus,
   setOrderNote,
   settleOrder,
   splitBill,
@@ -37,6 +43,7 @@ import {
   getTablesPreview,
   getTablesSnapshot,
   saveTableLayout,
+  seatGuests,
   setTableGuests,
   setTableStatus,
   updateTable,
@@ -48,6 +55,8 @@ export function registerTablesIpcHandlers(): void {
     handleIpc(() => getTablesSnapshot(token)),
   )
   ipcMain.handle('tables:preview', () => handleIpc(() => getTablesPreview()))
+  // Counts only, no names or notes, so no session is needed (same as the preview).
+  ipcMain.handle('tables:summary', () => handleIpc(() => readTableCounts()))
 
   ipcMain.handle('tables:create', (_event, token: unknown, input: unknown) =>
     handleIpc(() => createTable(token, input)),
@@ -92,6 +101,9 @@ export function registerTablesIpcHandlers(): void {
   ipcMain.handle('tables:setGuests', (_event, token: unknown, tableId: unknown, guests: unknown) =>
     handleIpc(() => setTableGuests(token, tableId, guests)),
   )
+  ipcMain.handle('tables:seatGuests', (_event, token: unknown, tableId: unknown, guests: unknown) =>
+    handleIpc(() => seatGuests(token, tableId, guests)),
+  )
 
   ipcMain.handle('reservations:list', (_event, token: unknown) =>
     handleIpc(() => listReservations(token)),
@@ -129,7 +141,8 @@ export function registerTablesIpcHandlers(): void {
     token: unknown,
     orderId: unknown,
     status: unknown,
-  ) => handleIpc(() => advanceOrderStatus(token, orderId, status)))
+    reason: unknown,
+  ) => handleIpc(() => advanceOrderStatus(token, orderId, status, reason)))
   ipcMain.handle('tableOrders:reopen', (_event, token: unknown, orderId: unknown) =>
     handleIpc(() => reopenOrder(token, orderId)),
   )
@@ -147,6 +160,22 @@ export function registerTablesIpcHandlers(): void {
     'tableOrders:removeLine',
     (_event, token: unknown, orderId: unknown, lineId: unknown) =>
       handleIpc(() => removeOrderLine(token, orderId, lineId)),
+  )
+  ipcMain.handle('tableOrders:sendToKitchen', (_event, token: unknown, orderId: unknown) =>
+    handleIpc(() => sendOrderToKitchen(token, orderId)),
+  )
+  ipcMain.handle('tableOrders:sendFromPos', (_event, token: unknown, input: unknown) =>
+    handleIpc(() => sendPosOrderToKitchen(token, input)),
+  )
+  ipcMain.handle(
+    'tableOrders:setLineStatus',
+    (_event, token: unknown, orderId: unknown, lineId: unknown, status: unknown) =>
+      handleIpc(() => setOrderLineKitchenStatus(token, orderId, lineId, status)),
+  )
+  ipcMain.handle(
+    'tableOrders:cancelLine',
+    (_event, token: unknown, orderId: unknown, lineId: unknown, reason: unknown) =>
+      handleIpc(() => cancelOrderLine(token, orderId, lineId, reason)),
   )
   ipcMain.handle(
     'tableOrders:setNote',
@@ -176,6 +205,9 @@ export function registerTablesIpcHandlers(): void {
   ) => handleIpc(() => splitBill(token, orderId, splits)))
   ipcMain.handle('tableOrders:printBill', (_event, token: unknown, orderId: unknown) =>
     handleIpc(() => printOrderBill(token, orderId)),
+  )
+  ipcMain.handle('tableOrders:requestBill', (_event, token: unknown, orderId: unknown) =>
+    handleIpc(() => requestOrderBill(token, orderId)),
   )
   ipcMain.handle('tables:unmerge', (_event, token: unknown, mergeId: unknown) =>
     handleIpc(() => unmergeTables(token, mergeId)),

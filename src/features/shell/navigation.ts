@@ -16,7 +16,6 @@ import {
   Tags,
   Truck,
   UserRound,
-  Users,
   UsersRound,
   UtensilsCrossed,
 } from 'lucide-react'
@@ -31,8 +30,11 @@ export type AppView =
   | 'customers'
   | 'inventory'
   | 'staff'
+  | 'kitchen'
   | 'reports'
   | 'settings'
+  | 'employees'
+  | 'roles'
   | 'coming-soon'
 
 export interface NavigationItem {
@@ -64,8 +66,11 @@ export const ROUTE_PATHS = {
   customers: '/customers',
   inventory: '/inventory',
   staff: '/staff',
+  kitchen: '/kitchen',
   reports: '/reports',
   settings: '/settings',
+  employees: '/employees',
+  roles: '/roles',
   reservations: '/tables/reservations',
 } as const
 
@@ -156,9 +161,9 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: ChefHat,
         featureKey: 'kitchen_kot',
         permission: 'kitchen.view',
-        view: 'coming-soon',
+        view: 'kitchen',
         module: 'Kitchen KOT',
-        implemented: false,
+        implemented: true,
       },
       {
         key: 'delivery-orders',
@@ -258,13 +263,24 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
       {
         key: 'employees',
         label: 'Employees',
-        path: '/employees',
+        path: ROUTE_PATHS.employees,
         icon: UserRound,
         featureKey: 'rbac',
         permission: 'users.view',
-        view: 'coming-soon',
+        view: 'employees',
         module: 'Employees',
-        implemented: false,
+        implemented: true,
+      },
+      {
+        key: 'roles',
+        label: 'Roles & Permissions',
+        path: ROUTE_PATHS.roles,
+        icon: ShieldCheck,
+        featureKey: 'rbac',
+        permission: 'roles.view',
+        view: 'roles',
+        module: 'Roles & Permissions',
+        implemented: true,
       },
       {
         key: 'sales',
@@ -325,17 +341,7 @@ export const NAVIGATION_GROUPS: NavigationGroup[] = [
         view: 'settings',
         implemented: true,
       },
-      {
-        key: 'users',
-        label: 'User Management',
-        path: '/users',
-        icon: Users,
-        featureKey: 'rbac',
-        permission: 'users.view',
-        view: 'coming-soon',
-        module: 'Users & Roles',
-        implemented: false,
-      },
+
       {
         key: 'approvals',
         label: 'Approvals',
@@ -427,12 +433,24 @@ export function resolveRoute(pathname: string, search = ''): ResolvedRoute {
     return { view: 'staff', module: null }
   }
 
+  if (pathname === ROUTE_PATHS.kitchen) {
+    return { view: 'kitchen', module: null }
+  }
+
   if (pathname === ROUTE_PATHS.reports) {
     return { view: 'reports', module: null }
   }
 
   if (pathname === ROUTE_PATHS.settings) {
     return { view: 'settings', module: null }
+  }
+
+  if (pathname === ROUTE_PATHS.employees) {
+    return { view: 'employees', module: null }
+  }
+
+  if (pathname === ROUTE_PATHS.roles) {
+    return { view: 'roles', module: null }
   }
 
   return { view: 'dashboard', module: null }
@@ -459,12 +477,18 @@ export function pathForView(view: AppView, module?: string | null): string {
       return ROUTE_PATHS.inventory
     case 'staff':
       return ROUTE_PATHS.staff
+    case 'kitchen':
+      return ROUTE_PATHS.kitchen
     case 'reports':
       return ROUTE_PATHS.reports
     case 'settings':
       return ROUTE_PATHS.settings
     case 'products':
       return ROUTE_PATHS.products
+    case 'employees':
+      return ROUTE_PATHS.employees
+    case 'roles':
+      return ROUTE_PATHS.roles
   }
 }
 
@@ -484,16 +508,18 @@ export function isNavigationItemAllowed(
 export function getVisibleNavigation(
   isEnabled: (key: string) => boolean,
   permissions: string[],
+  allowedViews?: AppView[],
 ): NavigationGroup[] {
+  const isAllowed = (item: NavigationItem) =>
+    isNavigationItemAllowed(item, isEnabled, permissions) &&
+    (!allowedViews || allowedViews.includes(item.view))
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
     items: group.items
-      .filter((item) => isNavigationItemAllowed(item, isEnabled, permissions))
+      .filter(isAllowed)
       .map((item) => ({
         ...item,
-        children: item.children?.filter((child) =>
-          isNavigationItemAllowed(child, isEnabled, permissions),
-        ),
+        children: item.children?.filter(isAllowed),
       })),
   })).filter((group) => group.items.length > 0)
 }

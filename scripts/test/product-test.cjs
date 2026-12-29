@@ -67,6 +67,13 @@ async function main() {
      VALUES ('cat-hot-dishes', 'hot-dishes', 'Hot Dishes', 'Hot dishes', 0, 0, 'branch-1', datetime('now'), datetime('now'))`,
   )
 
+  // Stock items used by the recipe tests
+  sqliteAdapter.execute(
+    `INSERT INTO inventory_items (sku, name, category, unit, stock_tracked, stock_qty, reorder_level)
+     VALUES ('RM-100', 'Cheese', 'Raw materials', 'kg', 1, 10, 2)`,
+  )
+  const cheeseId = sqliteAdapter.queryOne("SELECT id FROM inventory_items WHERE sku = 'RM-100'").id
+
   // --------------------------------------------------------------------------
   // 1. Create a valid local product
   // --------------------------------------------------------------------------
@@ -245,6 +252,187 @@ async function main() {
     // Verify in database
     const dbRow = sqliteAdapter.queryOne('SELECT is_available FROM products WHERE sku = ?', ['KT-206'])
     assert.equal(dbRow.is_available, 0)
+  })
+
+  // --------------------------------------------------------------------------
+  // 11. Station, tax group and a recipe are saved
+  // --------------------------------------------------------------------------
+  await test('11. Station, tax group and a recipe are saved', () => {
+    const actor = createActor()
+    const result = products.createProduct(
+      {
+        name: 'Cheese Kottu',
+        code: 'KT-207',
+        price: 10,
+        image: '',
+        categoryKey: 'hot-dishes',
+        station: 'grill',
+        taxGroup: 'zero',
+        recipe: [{ inventoryItemId: cheeseId, quantity: 0.25 }],
+      },
+      actor,
+    )
+    assert.equal(result.station, 'grill')
+    assert.equal(result.taxGroup, 'zero')
+    assert.equal(result.recipe.length, 1)
+    assert.equal(result.recipe[0].name, 'Cheese')
+    assert.equal(result.recipe[0].unit, 'kg')
+    assert.equal(result.recipe[0].quantity, 0.25)
+    const row = sqliteAdapter.queryOne('SELECT station, tax_group FROM products WHERE sku = ?', ['KT-207'])
+    assert.equal(row.station, 'grill')
+    assert.equal(row.tax_group, 'zero')
+  })
+
+  // --------------------------------------------------------------------------
+  // 12. Updating without a recipe keeps it; sending one replaces it
+  // --------------------------------------------------------------------------
+  await test('12. Recipe is kept on update unless replaced', () => {
+    const actor = createActor()
+    const row = sqliteAdapter.queryOne("SELECT id FROM products WHERE sku = 'KT-207'")
+    products.updateProduct(row.id, { name: 'Cheese Kottu', price: 11 }, actor)
+    assert.equal(
+      sqliteAdapter.queryOne('SELECT COUNT(*) AS count FROM product_recipes WHERE product_id = ?', [row.id]).count,
+      1,
+      'recipe is untouched when the input omits it',
+    )
+    const updated = products.updateProduct(
+      row.id,
+      { name: 'Cheese Kottu', price: 11, recipe: [{ inventoryItemId: cheeseId, quantity: 0.5 }] },
+      actor,
+    )
+    assert.equal(updated.recipe.length, 1)
+    assert.equal(updated.recipe[0].quantity, 0.5)
+    assert.equal(products.getProduct(row.id).recipe[0].quantity, 0.5)
+  })
+
+  // --------------------------------------------------------------------------
+  // 13. A recipe rejects unknown, duplicate or zero lines
+  // --------------------------------------------------------------------------
+  await test('13. Bad recipe lines are rejected', () => {
+    const actor = createActor()
+    const base = { name: 'Bad Recipe', price: 5, image: '', categoryKey: 'hot-dishes' }
+    expectCode(
+      () => products.createProduct({ ...base, code: 'KT-208', recipe: [{ inventoryItemId: 99999, quantity: 1 }] }, actor),
+      'VALIDATION_ERROR',
+    )
+    expectCode(
+      () =>
+        products.createProduct(
+          {
+            ...base,
+            code: 'KT-209',
+            recipe: [
+              { inventoryItemId: cheeseId, quantity: 1 },
+              { inventoryItemId: cheeseId, quantity: 2 },
+            ],
+          },
+          actor,
+        ),
+      'VALIDATION_ERROR',
+    )
+    expectCode(
+      () => products.createProduct({ ...base, code: 'KT-210', recipe: [{ inventoryItemId: cheeseId, quantity: 0 }] }, actor),
+      'VALIDATION_ERROR',
+    )
+  })
+
+  // --------------------------------------------------------------------------
+  // 14. Sizes and option groups are saved, kept and replaced
+  // --------------------------------------------------------------------------
+  await test('14. Sizes and option groups are saved, kept and replaced', () => {
+    const actor = createActor()
+    const created = products.createProduct(
+      {
+        name: 'Burger Deluxe',
+        code: 'BG-301',
+        price: 20,
+        image: '',
+        categoryKey: 'hot-dishes',
+        variants: [
+          { name: 'Single', priceDelta: 0 },
+          { name: 'Double', priceDelta: 5 },
+        ],
+        optionGroups: [
+          {
+            name: 'Extras',
+            minSelect: 0,
+            maxSelect: 2,
+            choices: [
+              { name: 'Extra cheese', priceDelta: 1.5 },
+              { name: 'No onion', priceDelta: 0 },
+            ],
+          },
+          { name: 'Doneness', minSelect: 1, maxSelect: 1, choices: [{ name: 'Medium', priceDelta: 0 }] },
+        ],
+      },
+      actor,
+    )
+    assert.equal(created.variants.length, 2)
+    assert.equal(created.variants[1].priceDelta, 5)
+    assert.equal(created.optionGroups.length, 2)
+    assert.equal(created.optionGroups[0].choices[0].name, 'Extra cheese')
+    assert.equal(products.getProduct(created.id).variants.length, 2)
+
+    products.updateProduct(created.id, { name: 'Burger Deluxe', price: 20 }, actor)
+    assert.equal(products.getProduct(created.id).variants.length, 2, 'omitted extras are kept')
+
+    const replaced = products.updateProduct(
+      created.id,
+      {
+        name: 'Burger Deluxe',
+        price: 20,
+        variants: [{ name: 'Regular', priceDelta: 0 }],
+        optionGroups: [
+          { name: 'Extras', minSelect: 0, maxSelect: 1, choices: [{ name: 'Bacon', priceDelta: 2 }] },
+        ],
+      },
+      actor,
+    )
+    assert.equal(replaced.variants.length, 1)
+    assert.equal(replaced.optionGroups.length, 1)
+    assert.equal(replaced.optionGroups[0].choices[0].name, 'Bacon')
+  })
+
+  // --------------------------------------------------------------------------
+  // 15. Bad sizes and option groups are rejected
+  // --------------------------------------------------------------------------
+  await test('15. Bad sizes and option groups are rejected', () => {
+    const actor = createActor()
+    const base = { name: 'Bad Extras', price: 5, image: '', categoryKey: 'hot-dishes' }
+    expectCode(
+      () =>
+        products.createProduct(
+          { ...base, code: 'BG-302', variants: [{ name: 'A' }, { name: 'a' }] },
+          actor,
+        ),
+      'VALIDATION_ERROR',
+    )
+    expectCode(
+      () =>
+        products.createProduct(
+          {
+            ...base,
+            code: 'BG-303',
+            optionGroups: [{ name: 'Empty', minSelect: 0, maxSelect: 1, choices: [] }],
+          },
+          actor,
+        ),
+      'VALIDATION_ERROR',
+    )
+    expectCode(
+      () =>
+        products.createProduct(
+          {
+            ...base,
+            code: 'BG-304',
+            optionGroups: [
+              { name: 'Too many', minSelect: 2, maxSelect: 1, choices: [{ name: 'X' }] },
+            ],
+          },
+          actor,
+        ),
+      'VALIDATION_ERROR',
+    )
   })
 
   console.log('Product creation test results')

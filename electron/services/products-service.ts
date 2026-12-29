@@ -24,6 +24,34 @@ export interface ProductCategoryRecord {
   updatedAt: string
 }
 
+export interface ProductRecipeLine {
+  inventoryItemId: number
+  name: string
+  unit: string
+  quantity: number
+}
+
+export interface ProductVariantRecord {
+  id: number
+  name: string
+  priceDelta: number
+  sortOrder: number
+}
+
+export interface ProductOptionChoiceRecord {
+  id: number
+  name: string
+  priceDelta: number
+}
+
+export interface ProductOptionGroupRecord {
+  id: number
+  name: string
+  minSelect: number
+  maxSelect: number
+  choices: ProductOptionChoiceRecord[]
+}
+
 export interface ProductRecord {
   id: number
   uid: string
@@ -44,6 +72,11 @@ export interface ProductRecord {
   badge: string | null
   tags: string[]
   modifiers: string[]
+  station: string
+  taxGroup: string
+  recipe: ProductRecipeLine[]
+  variants: ProductVariantRecord[]
+  optionGroups: ProductOptionGroupRecord[]
   isAvailable: boolean
   isSoldOut: boolean
   stockTracked: boolean
@@ -62,11 +95,22 @@ export interface ProductInput {
   price: number
   costPrice: number
   image: string
-  categoryId: number | null
+  categoryId: number
   categoryKey: string | null
   badge: string | null
   tags: string[]
   modifiers: string[]
+  station: string
+  taxGroup: string
+  recipe: Array<{ inventoryItemId: number; quantity: number }> | null
+  variants: Array<{ name: string; priceDelta: number; sortOrder: number }> | null
+  optionGroups: Array<{
+    name: string
+    minSelect: number
+    maxSelect: number
+    sortOrder: number
+    choices: Array<{ name: string; priceDelta: number }>
+  }> | null
   isAvailable: boolean
   sortOrder: number
 }
@@ -99,6 +143,8 @@ interface ProductRow {
   badge: string | null
   tags_json: string
   modifiers_json: string
+  station: string
+  tax_group: string
   is_available: number
   stock_tracked: number
   stock_qty: number
@@ -116,6 +162,12 @@ const MAX_NAME = 120
 const MAX_SKU = 40
 const MAX_DESCRIPTION = 500
 const MAX_BADGE = 40
+const MAX_STATION = 40
+const MAX_TAX_GROUP = 40
+const MAX_RECIPE_LINES = 50
+const MAX_VARIANTS = 30
+const MAX_OPTION_GROUPS = 10
+const MAX_OPTION_CHOICES = 20
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024
 
 const SELECT_CATEGORIES = `
@@ -128,7 +180,7 @@ const SELECT_PRODUCTS = `
   SELECT p.id, p.uid, p.sku, p.name, p.description, p.category_id,
          c.key AS category_key, c.name AS category_name,
          p.price_cents, p.cost_price_cents, p.image_ref, p.badge, p.tags_json,
-         p.modifiers_json, p.is_available, p.stock_tracked, p.stock_qty,
+         p.modifiers_json, p.station, p.tax_group, p.is_available, p.stock_tracked, p.stock_qty,
          p.is_archived, p.sort_order, p.origin_branch_uid, p.created_at, p.updated_at,
          s.uid AS state_uid, s.is_sold_out, s.price_override_cents
     FROM products p
@@ -186,6 +238,15 @@ function priceIn(value: unknown, label: string, allowZero = false): number {
     throw new AppError('VALIDATION_ERROR', `${label} is too large.`)
   }
   return toCents(n)
+}
+
+function wholeNumber(value: unknown, label: string, fallback: number): number {
+  if (value === undefined) return fallback
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isInteger(n) || n < 0) {
+    throw new AppError('VALIDATION_ERROR', `${label} must be a whole number of zero or more.`)
+  }
+  return n
 }
 
 function parseJsonStringList(value: string | null): string[] {
@@ -301,10 +362,15 @@ export function storeImageReference(value: unknown, key: string): string | null 
   return trimmed
 }
 
+// Upload filenames carry a content hash, so a ref's bytes never change.
+const imageDataUrls = new Map<string, string>()
+
 export function readImageDataUrl(ref: string | null): string | null {
   if (!ref) return null
   if (ref.startsWith('data:')) return ref
   if (ref.startsWith('local:')) {
+    const cached = imageDataUrls.get(ref)
+    if (cached) return cached
     const filename = ref.slice('local:'.length)
     if (!/^[a-zA-Z0-9._-]+$/.test(filename)) return null
     try {
@@ -312,7 +378,9 @@ export function readImageDataUrl(ref: string | null): string | null {
       if (!fs.existsSync(file)) return null
       const ext = path.extname(filename).toLowerCase()
       const mime = IMAGE_MIME[ext] ?? 'image/png'
-      return `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`
+      const url = `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`
+      imageDataUrls.set(ref, url)
+      return url
     } catch {
       return null
     }
@@ -342,15 +410,17 @@ function toCategoryRecord(row: CategoryRow): ProductCategoryRecord {
   }
 }
 
-function effectivePriceCents(row: ProductRow): number {
-  const canOverride = isPolicyEnabled('menu.overridePrices')
+function effectivePriceCents(row: ProductRow, canOverride: boolean): number {
   if (canOverride && row.price_override_cents !== null && row.price_override_cents !== undefined) {
     return row.price_override_cents
   }
   return row.price_cents
 }
 
-function toProductRecord(row: ProductRow): ProductRecord {
+function toProductRecord(
+  row: ProductRow,
+  canOverride = isPolicyEnabled('menu.overridePrices'),
+): ProductRecord {
   const overrideCents =
     row.price_override_cents !== null && row.price_override_cents !== undefined
       ? row.price_override_cents
@@ -365,9 +435,9 @@ function toProductRecord(row: ProductRow): ProductRecord {
     categoryId: row.category_id,
     categoryKey: row.category_key ?? 'hot-dishes',
     categoryLabel: row.category_name ?? 'Menu',
-    price: toRupees(effectivePriceCents(row)),
+    price: toRupees(effectivePriceCents(row, canOverride)),
     basePrice: toRupees(row.price_cents),
-    effectivePrice: toRupees(effectivePriceCents(row)),
+    effectivePrice: toRupees(effectivePriceCents(row, canOverride)),
     priceOverride: overrideCents === null ? null : toRupees(overrideCents),
     costPrice: toRupees(row.cost_price_cents),
     image: readImageDataUrl(row.image_ref) ?? '',
@@ -375,6 +445,11 @@ function toProductRecord(row: ProductRow): ProductRecord {
     badge: row.badge,
     tags: parseJsonStringList(row.tags_json),
     modifiers: parseJsonStringList(row.modifiers_json),
+    station: row.station || 'kitchen',
+    taxGroup: row.tax_group || 'standard',
+    recipe: [],
+    variants: [],
+    optionGroups: [],
     isAvailable: row.is_available === 1,
     isSoldOut: row.is_sold_out === 1,
     stockTracked: row.stock_tracked === 1,
@@ -397,6 +472,332 @@ function readProductRowByUid(uid: string): ProductRow | null {
   return (
     sqliteAdapter.queryOne<ProductRow>(`${SELECT_PRODUCTS} WHERE p.uid = ?`, [uid]) ?? null
   )
+}
+
+interface RecipeRow {
+  product_id: number
+  inventory_item_id: number
+  quantity: number
+  name: string
+  unit: string
+}
+
+function toRecipeLine(row: RecipeRow): ProductRecipeLine {
+  return {
+    inventoryItemId: row.inventory_item_id,
+    name: row.name,
+    unit: row.unit,
+    quantity: row.quantity,
+  }
+}
+
+/** One query for every product's recipe, grouped in memory (no query per product). */
+function recipeLineMap(): Map<number, ProductRecipeLine[]> {
+  const rows = sqliteAdapter.query<RecipeRow>(
+    `SELECT pr.product_id, pr.inventory_item_id, pr.quantity, i.name, i.unit
+       FROM product_recipes pr
+       JOIN inventory_items i ON i.id = pr.inventory_item_id
+      ORDER BY pr.product_id ASC, i.name COLLATE NOCASE ASC`,
+  )
+  const byProduct = new Map<number, ProductRecipeLine[]>()
+  for (const row of rows) {
+    const lines = byProduct.get(row.product_id) ?? []
+    lines.push(toRecipeLine(row))
+    byProduct.set(row.product_id, lines)
+  }
+  return byProduct
+}
+
+function readRecipe(productId: number): ProductRecipeLine[] {
+  return sqliteAdapter
+    .query<RecipeRow>(
+      `SELECT pr.product_id, pr.inventory_item_id, pr.quantity, i.name, i.unit
+         FROM product_recipes pr
+         JOIN inventory_items i ON i.id = pr.inventory_item_id
+        WHERE pr.product_id = ?
+        ORDER BY i.name COLLATE NOCASE ASC`,
+      [productId],
+    )
+    .map(toRecipeLine)
+}
+
+function replaceRecipe(
+  productId: number,
+  lines: Array<{ inventoryItemId: number; quantity: number }>,
+): void {
+  sqliteAdapter.execute('DELETE FROM product_recipes WHERE product_id = ?', [productId])
+  if (lines.length === 0) return
+  const placeholders = lines.map(() => '(?, ?, ?)').join(', ')
+  sqliteAdapter.execute(
+    `INSERT INTO product_recipes (product_id, inventory_item_id, quantity) VALUES ${placeholders}`,
+    lines.flatMap((line) => [productId, line.inventoryItemId, line.quantity]),
+  )
+}
+
+function normalizeRecipe(
+  value: unknown,
+): Array<{ inventoryItemId: number; quantity: number }> {
+  if (!Array.isArray(value)) {
+    throw new AppError('VALIDATION_ERROR', 'Recipe must be a list of ingredients.')
+  }
+  if (value.length > MAX_RECIPE_LINES) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      `A recipe can have at most ${MAX_RECIPE_LINES} ingredients.`,
+    )
+  }
+  const knownItems = new Set(
+    sqliteAdapter.query<{ id: number }>('SELECT id FROM inventory_items').map((row) => row.id),
+  )
+  const seen = new Set<number>()
+  return value.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'Every recipe ingredient needs a stock item and a quantity.',
+      )
+    }
+    const record = entry as Record<string, unknown>
+    const inventoryItemId =
+      typeof record.inventoryItemId === 'number'
+        ? record.inventoryItemId
+        : Number(record.inventoryItemId)
+    const quantity = typeof record.quantity === 'number' ? record.quantity : Number(record.quantity)
+    if (!Number.isInteger(inventoryItemId) || !knownItems.has(inventoryItemId)) {
+      throw new AppError('VALIDATION_ERROR', 'Every recipe ingredient must be an existing stock item.')
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new AppError('VALIDATION_ERROR', 'Recipe quantities must be greater than zero.')
+    }
+    if (seen.has(inventoryItemId)) {
+      throw new AppError('VALIDATION_ERROR', 'A stock item can appear only once in a recipe.')
+    }
+    seen.add(inventoryItemId)
+    return { inventoryItemId, quantity: Math.round(quantity * 1000) / 1000 }
+  })
+}
+
+interface VariantRow {
+  id: number
+  product_id: number
+  name: string
+  price_delta_cents: number
+  sort_order: number
+}
+
+interface OptionGroupRow {
+  id: number
+  product_id: number
+  name: string
+  min_select: number
+  max_select: number
+  sort_order: number
+}
+
+interface OptionChoiceRow {
+  id: number
+  group_id: number
+  name: string
+  price_delta_cents: number
+  sort_order: number
+}
+
+interface MenuExtras {
+  variants: Map<number, ProductVariantRecord[]>
+  optionGroups: Map<number, ProductOptionGroupRecord[]>
+}
+
+/** Sizes and option groups for all products, or one product, in three queries. */
+function readMenuExtras(productId?: number): MenuExtras {
+  const productFilter = productId === undefined ? '' : 'WHERE product_id = ?'
+  const params = productId === undefined ? [] : [productId]
+  const variants = new Map<number, ProductVariantRecord[]>()
+  const optionGroups = new Map<number, ProductOptionGroupRecord[]>()
+  const groupById = new Map<number, ProductOptionGroupRecord>()
+
+  const variantRows = sqliteAdapter.query<VariantRow>(
+    `SELECT id, product_id, name, price_delta_cents, sort_order
+       FROM product_variants ${productFilter}
+      ORDER BY sort_order ASC, name COLLATE NOCASE ASC`,
+    params,
+  )
+  for (const row of variantRows) {
+    const list = variants.get(row.product_id) ?? []
+    list.push({
+      id: row.id,
+      name: row.name,
+      priceDelta: toRupees(row.price_delta_cents),
+      sortOrder: row.sort_order,
+    })
+    variants.set(row.product_id, list)
+  }
+
+  const groupRows = sqliteAdapter.query<OptionGroupRow>(
+    `SELECT id, product_id, name, min_select, max_select, sort_order
+       FROM product_option_groups ${productFilter}
+      ORDER BY sort_order ASC, name COLLATE NOCASE ASC`,
+    params,
+  )
+  for (const row of groupRows) {
+    const record: ProductOptionGroupRecord = {
+      id: row.id,
+      name: row.name,
+      minSelect: row.min_select,
+      maxSelect: row.max_select,
+      choices: [],
+    }
+    groupById.set(row.id, record)
+    const list = optionGroups.get(row.product_id) ?? []
+    list.push(record)
+    optionGroups.set(row.product_id, list)
+  }
+
+  const choiceFilter = productId === undefined ? '' : 'WHERE g.product_id = ?'
+  const choiceRows = sqliteAdapter.query<OptionChoiceRow>(
+    `SELECT c.id, c.group_id, c.name, c.price_delta_cents, c.sort_order
+       FROM product_option_choices c
+       JOIN product_option_groups g ON g.id = c.group_id
+       ${choiceFilter}
+      ORDER BY c.sort_order ASC, c.name COLLATE NOCASE ASC`,
+    params,
+  )
+  for (const row of choiceRows) {
+    groupById.get(row.group_id)?.choices.push({
+      id: row.id,
+      name: row.name,
+      priceDelta: toRupees(row.price_delta_cents),
+    })
+  }
+
+  return { variants, optionGroups }
+}
+
+function normalizeVariants(
+  value: unknown,
+): Array<{ name: string; priceDelta: number; sortOrder: number }> {
+  if (!Array.isArray(value)) {
+    throw new AppError('VALIDATION_ERROR', 'Sizes must be a list.')
+  }
+  if (value.length > MAX_VARIANTS) {
+    throw new AppError('VALIDATION_ERROR', `At most ${MAX_VARIANTS} sizes are allowed.`)
+  }
+  const seen = new Set<string>()
+  return value.map((entry, index) => {
+    const record = objectInput(entry)
+    const name = requiredText(record.name, 'Size name', MAX_NAME)
+    const key = name.toLowerCase()
+    if (seen.has(key)) {
+      throw new AppError('VALIDATION_ERROR', `Size "${name}" is repeated.`)
+    }
+    seen.add(key)
+    const priceDelta = priceIn(record.priceDelta ?? 0, 'Size price', true)
+    return { name, priceDelta, sortOrder: index }
+  })
+}
+
+function normalizeOptionGroups(value: unknown): Array<{
+  name: string
+  minSelect: number
+  maxSelect: number
+  sortOrder: number
+  choices: Array<{ name: string; priceDelta: number }>
+}> {
+  if (!Array.isArray(value)) {
+    throw new AppError('VALIDATION_ERROR', 'Option groups must be a list.')
+  }
+  if (value.length > MAX_OPTION_GROUPS) {
+    throw new AppError('VALIDATION_ERROR', `At most ${MAX_OPTION_GROUPS} option groups are allowed.`)
+  }
+  const seenGroups = new Set<string>()
+  return value.map((entry, index) => {
+    const record = objectInput(entry)
+    const name = requiredText(record.name, 'Option group name', MAX_NAME)
+    const key = name.toLowerCase()
+    if (seenGroups.has(key)) {
+      throw new AppError('VALIDATION_ERROR', `Option group "${name}" is repeated.`)
+    }
+    seenGroups.add(key)
+    if (!Array.isArray(record.choices) || record.choices.length === 0) {
+      throw new AppError('VALIDATION_ERROR', `Option group "${name}" needs at least one choice.`)
+    }
+    if (record.choices.length > MAX_OPTION_CHOICES) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Option group "${name}" can have at most ${MAX_OPTION_CHOICES} choices.`,
+      )
+    }
+    const seenChoices = new Set<string>()
+    const choices = record.choices.map((choiceEntry) => {
+      const choice = objectInput(choiceEntry)
+      const choiceName = requiredText(choice.name, 'Choice name', MAX_NAME)
+      const choiceKey = choiceName.toLowerCase()
+      if (seenChoices.has(choiceKey)) {
+        throw new AppError('VALIDATION_ERROR', `Choice "${choiceName}" is repeated.`)
+      }
+      seenChoices.add(choiceKey)
+      return { name: choiceName, priceDelta: priceIn(choice.priceDelta ?? 0, 'Choice price', true) }
+    })
+    const minSelect = wholeNumber(record.minSelect, 'Minimum selections', 0)
+    const maxSelect = wholeNumber(record.maxSelect, 'Maximum selections', 1)
+    if (maxSelect < 1 || minSelect > maxSelect) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Option group "${name}" needs a maximum of at least one and a minimum no greater than the maximum.`,
+      )
+    }
+    if (maxSelect > choices.length) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Option group "${name}" allows more selections than it has choices.`,
+      )
+    }
+    return { name, minSelect, maxSelect, sortOrder: index, choices }
+  })
+}
+
+function replaceVariants(
+  productId: number,
+  variants: Array<{ name: string; priceDelta: number; sortOrder: number }>,
+): void {
+  sqliteAdapter.execute('DELETE FROM product_variants WHERE product_id = ?', [productId])
+  if (variants.length === 0) return
+  const placeholders = variants.map(() => '(?, ?, ?, ?)').join(', ')
+  sqliteAdapter.execute(
+    `INSERT INTO product_variants (product_id, name, price_delta_cents, sort_order)
+     VALUES ${placeholders}`,
+    variants.flatMap((variant) => [productId, variant.name, variant.priceDelta, variant.sortOrder]),
+  )
+}
+
+function replaceOptionGroups(
+  productId: number,
+  groups: Array<{
+    name: string
+    minSelect: number
+    maxSelect: number
+    sortOrder: number
+    choices: Array<{ name: string; priceDelta: number }>
+  }>,
+): void {
+  sqliteAdapter.execute('DELETE FROM product_option_groups WHERE product_id = ?', [productId])
+  for (const group of groups) {
+    const created = sqliteAdapter.execute(
+      `INSERT INTO product_option_groups (product_id, name, min_select, max_select, sort_order)
+       VALUES (?, ?, ?, ?, ?)`,
+      [productId, group.name, group.minSelect, group.maxSelect, group.sortOrder],
+    )
+    const placeholders = group.choices.map(() => '(?, ?, ?, ?)').join(', ')
+    sqliteAdapter.execute(
+      `INSERT INTO product_option_choices (group_id, name, price_delta_cents, sort_order)
+       VALUES ${placeholders}`,
+      group.choices.flatMap((choice, index) => [
+        created.lastInsertRowid,
+        choice.name,
+        choice.priceDelta,
+        index,
+      ]),
+    )
+  }
 }
 
 function requireProduct(idInput: unknown): ProductRow {
@@ -479,12 +880,16 @@ function normalizeCategoryInput(raw: unknown): { key: string; name: string; desc
   return { key, name, description, sortOrder }
 }
 
-function normalizeProductInput(raw: unknown, existing?: ProductRow): ProductInput {
+function normalizeProductInput(
+  raw: unknown,
+  existing?: ProductRow,
+  allowAutoCode = false,
+): ProductInput {
   const value = objectInput(raw)
   const name = requiredText(value.name, 'Name', MAX_NAME)
   const codeRaw = value.code ?? value.sku ?? existing?.sku ?? ''
   const code = typeof codeRaw === 'string' ? codeRaw.trim() : ''
-  if (!code) {
+  if (!code && !allowAutoCode) {
     throw new AppError('VALIDATION_ERROR', 'Item code is required.')
   }
   if (code.length > MAX_SKU) {
@@ -539,6 +944,14 @@ function normalizeProductInput(raw: unknown, existing?: ProductRow): ProductInpu
   if (!Number.isInteger(sortOrder) || sortOrder < 0) {
     throw new AppError('VALIDATION_ERROR', 'Sort order must be a whole number of zero or more.')
   }
+  const station =
+    value.station === undefined
+      ? existing?.station ?? 'kitchen'
+      : requiredText(value.station, 'Kitchen station', MAX_STATION)
+  const taxGroup =
+    value.taxGroup === undefined
+      ? existing?.tax_group ?? 'standard'
+      : requiredText(value.taxGroup, 'Tax group', MAX_TAX_GROUP)
   return {
     name,
     code,
@@ -551,6 +964,11 @@ function normalizeProductInput(raw: unknown, existing?: ProductRow): ProductInpu
     badge,
     tags,
     modifiers,
+    station,
+    taxGroup,
+    recipe: value.recipe === undefined ? null : normalizeRecipe(value.recipe),
+    variants: value.variants === undefined ? null : normalizeVariants(value.variants),
+    optionGroups: value.optionGroups === undefined ? null : normalizeOptionGroups(value.optionGroups),
     isAvailable,
     sortOrder,
   }
@@ -561,6 +979,42 @@ function assertUniqueSku(sku: string, excludeId?: number): void {
   if (row && row.id !== excludeId) {
     throw new AppError('VALIDATION_ERROR', `Item code "${sku}" is already in use.`)
   }
+}
+
+/** Category-based SKU prefix: "hot-dishes" -> HD, "dessert" -> DES. */
+export function productCodePrefix(categoryKey: string): string {
+  const words = categoryKey.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  if (words.length === 0) return 'MN'
+  if (words.length === 1) return words[0].slice(0, 3).toUpperCase()
+  return words.map((word) => word[0]).join('').slice(0, 4).toUpperCase()
+}
+
+/** Next unused code for the category, computed inside the write transaction. */
+function nextProductCode(categoryKey: string, reserved: Set<string> = new Set()): string {
+  const prefix = productCodePrefix(categoryKey)
+  const rows = sqliteAdapter.query<{ sku: string }>('SELECT sku FROM products WHERE sku LIKE ?', [
+    `${prefix}-%`,
+  ])
+  const pattern = new RegExp(`^${prefix}-(\\d+)$`)
+  let max = 0
+  for (const row of rows) {
+    const match = pattern.exec(row.sku)
+    if (match) max = Math.max(max, Number(match[1]))
+  }
+  let next = max + 1
+  let code = `${prefix}-${String(next).padStart(3, '0')}`
+  while (
+    reserved.has(code) ||
+    sqliteAdapter.queryOne<{ id: number }>('SELECT id FROM products WHERE sku = ?', [code])
+  ) {
+    next += 1
+    code = `${prefix}-${String(next).padStart(3, '0')}`
+  }
+  return code
+}
+
+function isUniqueSkuError(error: unknown): boolean {
+  return error instanceof Error && /UNIQUE constraint failed: products\.sku/i.test(error.message)
 }
 
 // ---------------------------------------------------------------------------
@@ -667,9 +1121,17 @@ export function archiveCategory(idInput: unknown, archived: boolean, actor: Acto
 // ---------------------------------------------------------------------------
 
 export function listProducts(): ProductRecord[] {
+  const recipes = recipeLineMap()
+  const extras = readMenuExtras()
+  const canOverride = isPolicyEnabled('menu.overridePrices')
   return sqliteAdapter
     .query<ProductRow>(`${SELECT_PRODUCTS} ORDER BY p.sort_order ASC, p.name COLLATE NOCASE ASC, p.id ASC`)
-    .map(toProductRecord)
+    .map((row) => ({
+      ...toProductRecord(row, canOverride),
+      recipe: recipes.get(row.id) ?? [],
+      variants: extras.variants.get(row.id) ?? [],
+      optionGroups: extras.optionGroups.get(row.id) ?? [],
+    }))
 }
 
 /** Read-only preview for signed-out desktop demo mode (no session required). */
@@ -678,37 +1140,79 @@ export function previewProducts(): ProductRecord[] {
 }
 
 export function getProduct(idOrUid: unknown): ProductRecord {
-  return toProductRecord(requireProductByRef(idOrUid))
+  const row = requireProductByRef(idOrUid)
+  const extras = readMenuExtras(row.id)
+  return {
+    ...toProductRecord(row),
+    recipe: readRecipe(row.id),
+    variants: extras.variants.get(row.id) ?? [],
+    optionGroups: extras.optionGroups.get(row.id) ?? [],
+  }
 }
 
 export function createProduct(input: unknown, actor: ActorContext): ProductRecord {
   requireContextPermission(actor, 'menu.manage')
   assertPolicy('menu.addLocalItems')
-  const data = normalizeProductInput(input)
-  assertUniqueSku(data.code)
-  const result = sqliteAdapter.execute(
-    `INSERT INTO products
-       (sku, name, description, category_id, price_cents, cost_price_cents, image_ref, badge,
-        tags_json, modifiers_json, is_available, stock_tracked, stock_qty, is_archived,
-        sort_order, origin_branch_uid, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, datetime('now'), datetime('now'))`,
-    [
-      data.code,
-      data.name,
-      data.description,
-      data.categoryId,
-      data.price,
-      data.costPrice,
-      data.image || null,
-      data.badge,
-      JSON.stringify(data.tags),
-      JSON.stringify(data.modifiers),
-      data.isAvailable ? 1 : 0,
-      data.sortOrder,
-      currentBranchId(),
-    ],
-  )
-  const row = readProductRowById(result.lastInsertRowid)!
+  const raw = objectInput(input)
+  const autoCode = raw.autoCode === true
+  const data = normalizeProductInput(input, undefined, autoCode)
+  // Auto-coded items always get a fresh code inside the write transaction so
+  // two users adding at the same time can never end up with the same code.
+  if (autoCode) data.code = ''
+  if (data.code) assertUniqueSku(data.code)
+  const category = requireCategoryRow(data.categoryId)
+  let productId = 0
+
+  sqliteAdapter.transaction(() => {
+    // The INSERT plus all child rows are one write. Auto codes are re-read
+    // inside the transaction so concurrent adds can never reuse a code.
+    const reserved = new Set<string>()
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      const sku = data.code || nextProductCode(category.key, reserved)
+      try {
+        const result = sqliteAdapter.execute(
+          `INSERT INTO products
+             (sku, name, description, category_id, price_cents, cost_price_cents, image_ref, badge,
+              tags_json, modifiers_json, station, tax_group, is_available, stock_tracked, stock_qty,
+              is_archived, sort_order, origin_branch_uid, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, datetime('now'), datetime('now'))`,
+          [
+            sku,
+            data.name,
+            data.description,
+            data.categoryId,
+            data.price,
+            data.costPrice,
+            data.image || null,
+            data.badge,
+            JSON.stringify(data.tags),
+            JSON.stringify(data.modifiers),
+            data.station,
+            data.taxGroup,
+            data.isAvailable ? 1 : 0,
+            data.sortOrder,
+            currentBranchId(),
+          ],
+        )
+        productId = result.lastInsertRowid
+        replaceRecipe(productId, data.recipe ?? [])
+        replaceVariants(productId, data.variants ?? [])
+        replaceOptionGroups(productId, data.optionGroups ?? [])
+        return
+      } catch (error) {
+        if (!isUniqueSkuError(error)) throw error
+        if (data.code) {
+          throw new AppError('VALIDATION_ERROR', `Item code "${sku}" is already in use.`)
+        }
+        reserved.add(sku)
+      }
+    }
+  })
+  if (!productId) {
+    throw new AppError('VALIDATION_ERROR', 'Unable to generate a unique item code. Try again.')
+  }
+
+  const row = readProductRowById(productId)!
   recordAudit({
     userId: actor.userId,
     action: 'menu.product.created',
@@ -716,7 +1220,13 @@ export function createProduct(input: unknown, actor: ActorContext): ProductRecor
     recordRef: `product:${row.id}`,
     after: { sku: row.sku, name: row.name, priceCents: row.price_cents },
   })
-  return toProductRecord(row)
+  const extras = readMenuExtras(row.id)
+  return {
+    ...toProductRecord(row),
+    recipe: readRecipe(row.id),
+    variants: extras.variants.get(row.id) ?? [],
+    optionGroups: extras.optionGroups.get(row.id) ?? [],
+  }
 }
 
 export function updateProduct(idInput: unknown, input: unknown, actor: ActorContext): ProductRecord {
@@ -731,28 +1241,35 @@ export function updateProduct(idInput: unknown, input: unknown, actor: ActorCont
   assertPolicy('menu.editLocalItems')
   const data = normalizeProductInput(input, before)
   assertUniqueSku(data.code, before.id)
-  sqliteAdapter.execute(
-    `UPDATE products
-        SET sku = ?, name = ?, description = ?, category_id = ?, price_cents = ?,
-            cost_price_cents = ?, image_ref = ?, badge = ?, tags_json = ?, modifiers_json = ?,
-            is_available = ?, sort_order = ?, updated_at = datetime('now')
-      WHERE id = ?`,
-    [
-      data.code,
-      data.name,
-      data.description,
-      data.categoryId,
-      data.price,
-      data.costPrice,
-      data.image || null,
-      data.badge,
-      JSON.stringify(data.tags),
-      JSON.stringify(data.modifiers),
-      data.isAvailable ? 1 : 0,
-      data.sortOrder,
-      before.id,
-    ],
-  )
+  sqliteAdapter.transaction(() => {
+    sqliteAdapter.execute(
+      `UPDATE products
+          SET sku = ?, name = ?, description = ?, category_id = ?, price_cents = ?,
+              cost_price_cents = ?, image_ref = ?, badge = ?, tags_json = ?, modifiers_json = ?,
+              station = ?, tax_group = ?, is_available = ?, sort_order = ?, updated_at = datetime('now')
+        WHERE id = ?`,
+      [
+        data.code,
+        data.name,
+        data.description,
+        data.categoryId,
+        data.price,
+        data.costPrice,
+        data.image || null,
+        data.badge,
+        JSON.stringify(data.tags),
+        JSON.stringify(data.modifiers),
+        data.station,
+        data.taxGroup,
+        data.isAvailable ? 1 : 0,
+        data.sortOrder,
+        before.id,
+      ],
+    )
+    if (data.recipe !== null) replaceRecipe(before.id, data.recipe)
+    if (data.variants !== null) replaceVariants(before.id, data.variants)
+    if (data.optionGroups !== null) replaceOptionGroups(before.id, data.optionGroups)
+  })
   const after = readProductRowById(before.id)!
   recordAudit({
     userId: actor.userId,
@@ -762,7 +1279,13 @@ export function updateProduct(idInput: unknown, input: unknown, actor: ActorCont
     before: { sku: before.sku, name: before.name, priceCents: before.price_cents },
     after: { sku: after.sku, name: after.name, priceCents: after.price_cents },
   })
-  return toProductRecord(after)
+  const extras = readMenuExtras(after.id)
+  return {
+    ...toProductRecord(after),
+    recipe: readRecipe(after.id),
+    variants: extras.variants.get(after.id) ?? [],
+    optionGroups: extras.optionGroups.get(after.id) ?? [],
+  }
 }
 
 /**
@@ -789,7 +1312,7 @@ export function archiveProduct(idInput: unknown, archived: boolean, actor: Actor
     before: { isArchived: before.is_archived === 1 },
     after: { isArchived: archived },
   })
-  return toProductRecord(after)
+  return { ...toProductRecord(after), recipe: readRecipe(after.id) }
 }
 
 export function deleteProduct(idInput: unknown, actor: ActorContext): ProductRecord {
@@ -835,7 +1358,7 @@ export function setProductSoldOut(
   isSoldOut: boolean,
   actor: ActorContext,
 ): ProductRecord {
-  requireContextPermission(actor, 'menu.manage')
+  requireContextPermission(actor, 'menu.markSoldOut')
   assertPolicy('menu.markSoldOut')
   if (typeof isSoldOut !== 'boolean') {
     throw new AppError('VALIDATION_ERROR', 'Sold-out flag must be true or false.')
@@ -889,18 +1412,43 @@ export interface SellingProduct {
   priceCents: number
   isSoldOut: boolean
   isArchived: boolean
+  variants: Array<{ id: number; name: string; priceDeltaCents: number }>
+  optionGroups: Array<{
+    id: number
+    name: string
+    minSelect: number
+    maxSelect: number
+    choices: Array<{ id: number; name: string; priceDeltaCents: number }>
+  }>
 }
 
 /** Price check used by createPosSale (main process decides the price). */
 export function findProductForSale(productId: string): SellingProduct | null {
   const row = readProductRowByUid(productId) ?? readProductRowById(Number(productId))
   if (!row) return null
+  const extras = readMenuExtras(row.id)
   return {
     id: row.id,
     uid: row.uid,
     name: row.name,
-    priceCents: effectivePriceCents(row),
+    priceCents: effectivePriceCents(row, isPolicyEnabled('menu.overridePrices')),
     isSoldOut: row.is_sold_out === 1,
     isArchived: row.is_archived === 1,
+    variants: (extras.variants.get(row.id) ?? []).map((variant) => ({
+      id: variant.id,
+      name: variant.name,
+      priceDeltaCents: toCents(variant.priceDelta),
+    })),
+    optionGroups: (extras.optionGroups.get(row.id) ?? []).map((group) => ({
+      id: group.id,
+      name: group.name,
+      minSelect: group.minSelect,
+      maxSelect: group.maxSelect,
+      choices: group.choices.map((choice) => ({
+        id: choice.id,
+        name: choice.name,
+        priceDeltaCents: toCents(choice.priceDelta),
+      })),
+    })),
   }
 }
